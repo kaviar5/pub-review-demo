@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Publication Review &amp; Partnerships — prototype</title>
+<!--
+DESIGN NOTE (10 lines)
+1. One page, five role views behind a top-right switcher: Scientist, Reviewer (+ sub-role), Programme owner, VP; Partnerships is a tab for PO + VP.
+2. Data: one `state` object {papers[], partners[], weights} saved to localStorage (try/catch) so every role reads the same records.
+3. Paper = PUB issue: triggers, required reviewers, per-reviewer decision, versions[], clearanceId, SLA start/due, escalation, audit[].
+4. Routing: no trigger -> light path (senior scientist only); payload/specs -> + payload eng; partner data/external co-author -> + Legal/IP.
+5. SLA starts when the programme owner routes a complete request: 48 h if venue deadline < 7 days away, else 5 working days.
+6. Flow: Submitted -> Triage -> In Review -> (Changes Requested | Escalated to VP) -> Approved -> Submitted to Venue.
+7. All required reviewers approve -> clearance ID stamped on that version; only that stamped version can go to the venue (guarded).
+8. Escalation: VP picks redact / delay / extend; each one sends the paper back into review. There is no "skip review" path in the code.
+9. Partnerships: your sub-scores x editable weights -> live ranking, tie-break effort -> fit -> momentum; decisions stay as your judgement.
+10. Every action writes an audit row (date, version, who, decision, approver, note), shown in the paper drawer for every role.
+-->
+<style>
+  :root{
+    --bg:#f5f6f8; --panel:#fff; --ink:#1d2433; --muted:#5f6b7d; --line:#e3e7ed;
+    --accent:#0f6e6a; --accent-soft:#e3f2f0; --amber:#a15c07; --amber-soft:#fdf3e1;
+    --red:#b42318; --red-soft:#fdecea; --blue:#2856a8; --blue-soft:#e8eefb; --violet:#6b3fa0; --violet-soft:#f1eafa;
+    --green:#1f7a3f; --green-soft:#e6f4ea; --grey-soft:#eef0f3;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg);font-size:14px;line-height:1.45}
+  .banner{background:var(--amber-soft);color:#6b3d05;border-bottom:1px solid #f1dcb4;text-align:center;padding:7px 12px;font-size:13px;font-weight:600}
+  header{display:flex;align-items:center;gap:16px;padding:12px 24px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+  header h1{font-size:17px;margin:0;font-weight:650}
+  header .sub{color:var(--muted);font-size:12.5px}
+  header .spacer{flex:1}
+  label.ctl{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:2px}
+  select,input[type=text],input[type=date],textarea{font:inherit;color:inherit;border:1px solid #cfd5de;border-radius:7px;padding:6px 9px;background:#fff}
+  select:focus,input:focus,textarea:focus{outline:2px solid #9fd3cd;border-color:var(--accent)}
+  .btn{font:inherit;font-size:13px;border:1px solid #cfd5de;background:#fff;border-radius:7px;padding:6px 12px;cursor:pointer;color:var(--ink);white-space:nowrap}
+  .btn:hover{background:#f3f5f7}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{background:#0c5b58}
+  .btn.warn{border-color:#e7c48a;color:var(--amber)}
+  .btn.danger{border-color:#efb4ad;color:var(--red)}
+  .btn.ok{border-color:#9fd0b0;color:var(--green)}
+  .btn.sm{padding:3px 9px;font-size:12px}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .tabs{display:flex;gap:4px;padding:0 24px;background:var(--panel);border-bottom:1px solid var(--line)}
+  .tab{padding:10px 14px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;font-weight:550}
+  .tab.on{color:var(--accent);border-color:var(--accent)}
+  main{padding:20px 24px 28px;max-width:1500px;margin:0 auto}
+  .grid2{display:grid;grid-template-columns:minmax(360px,420px) 1fr;gap:20px;align-items:start}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+  .card h2{font-size:15px;margin:0 0 12px;font-weight:650}
+  .card h3{font-size:13px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:650}
+  .muted{color:var(--muted)} .small{font-size:12.5px}
+  .field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+  .field>span{font-size:12.5px;color:var(--muted);font-weight:550}
+  .checks label{display:flex;gap:8px;align-items:center;padding:3px 0;cursor:pointer}
+  .preview{background:var(--grey-soft);border-radius:8px;padding:10px 12px;margin:10px 0 12px;font-size:13px}
+  .pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+  .s-Submitted{background:var(--grey-soft);color:#3d4757}
+  .s-Triage{background:var(--blue-soft);color:var(--blue)}
+  .s-InReview{background:var(--accent-soft);color:var(--accent)}
+  .s-ChangesRequested{background:var(--amber-soft);color:var(--amber)}
+  .s-Approved{background:var(--green-soft);color:var(--green)}
+  .s-SubmittedtoVenue{background:#dff0e5;color:#155c2f}
+  .s-EscalatedtoVP{background:var(--violet-soft);color:var(--violet)}
+  .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:5px;background:var(--grey-soft);color:#3d4757;margin:2px 3px 0 0}
+  .tag.full{background:#fff1e0;color:#8a4b05}
+  .tag.light{background:var(--green-soft);color:var(--green)}
+  .tag.breach{background:var(--red-soft);color:var(--red);font-weight:650}
+  .tag.half{background:var(--amber-soft);color:var(--amber)}
+  .sla{font-variant-numeric:tabular-nums;font-size:12px;font-weight:600}
+  .sla.breach{color:var(--red)} .sla.ok{color:var(--accent)} .sla.paused{color:var(--muted);font-weight:500}
+  .rv{display:inline-flex;align-items:center;gap:3px;font-size:11px;padding:1px 6px;border-radius:5px;margin:2px 3px 0 0;border:1px solid var(--line);background:#fff}
+  .rv i{width:7px;height:7px;border-radius:50%;display:inline-block;background:#b8c0cc}
+  .rv.approved i{background:var(--green)} .rv.changes i{background:#d88a12} .rv.escalated i{background:var(--violet)}
+  .paper{border:1px solid var(--line);border-radius:9px;padding:11px 13px;margin-bottom:10px;background:#fff}
+  .paper .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+  .paper .title{font-weight:600}
+  .bar{height:7px;background:var(--grey-soft);border-radius:9px;overflow:hidden;margin:8px 0 4px}
+  .bar>div{height:100%;background:var(--accent);border-radius:9px;transition:width .4s}
+  .note{font-size:12.5px;background:var(--amber-soft);color:#6b3d05;border-radius:7px;padding:7px 9px;margin-top:8px}
+  .note.info{background:var(--blue-soft);color:#1e3f7a}
+  .note.vio{background:var(--violet-soft);color:#4b2a73}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line);padding:6px 8px}
+  td{border-bottom:1px solid #eef1f4;padding:7px 8px;vertical-align:top}
+  tr.click{cursor:pointer} tr.click:hover td{background:#f8fafb}
+  /* board */
+  .board{display:grid;grid-template-columns:repeat(7,minmax(170px,1fr));gap:10px;overflow-x:auto;padding-bottom:6px}
+  .col{background:#eceff3;border-radius:10px;padding:8px;min-height:260px}
+  .col.esc{background:#f1ecf8}
+  .col h4{margin:2px 4px 8px;font-size:12px;display:flex;justify-content:space-between;color:#3d4757}
+  .kc{background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px;margin-bottom:8px;cursor:pointer;font-size:12.5px}
+  .kc:hover{border-color:#a9cfca;box-shadow:0 1px 4px rgba(16,40,60,.07)}
+  .kc.breached{border-left:3px solid var(--red)}
+  .kc .id{font-size:11px;color:var(--muted);font-weight:600}
+  .kc .t{font-weight:600;margin:2px 0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .kc .btn{margin-top:6px;width:100%}
+  .rules{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:14px;margin-bottom:16px}
+  .rule{font-size:12.5px}
+  .rule b{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+  .arrow{color:var(--muted)}
+  /* kpis */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .kpi .v{font-size:28px;font-weight:650;font-variant-numeric:tabular-nums}
+  .kpi .l{color:var(--muted);font-size:12.5px}
+  .kpi.alert .v{color:var(--red)} .kpi.vio .v{color:var(--violet)}
+  /* drawer */
+  .scrim{position:fixed;inset:0;background:rgba(20,28,40,.32);display:none;z-index:20}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(720px,96vw);background:#fff;z-index:21;box-shadow:-8px 0 30px rgba(0,0,0,.12);transform:translateX(105%);transition:transform .22s ease;overflow-y:auto;padding:20px 24px 40px}
+  .open .scrim{display:block} .open .drawer{transform:none}
+  .drawer h2{margin:0 0 4px;font-size:18px}
+  .kv{display:grid;grid-template-columns:130px 1fr;gap:4px 12px;font-size:13px;margin:10px 0}
+  .kv>div:nth-child(odd){color:var(--muted)}
+  .route{display:flex;flex-direction:column;gap:5px;font-size:13px}
+  .route div{display:flex;gap:8px;align-items:center}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .err{color:var(--red);font-size:12.5px;margin-top:6px}
+  /* partnerships */
+  .weights{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:6px}
+  .w label{font-size:12.5px;color:var(--muted);display:block;font-weight:550}
+  .w input[type=range]{width:100%;accent-color:var(--accent)}
+  .w .val{font-weight:650;font-variant-numeric:tabular-nums}
+  .chart .row{display:grid;grid-template-columns:170px 1fr 52px;gap:10px;align-items:center;margin:7px 0;font-size:13px}
+  .chart .track{position:relative;height:22px;background:var(--grey-soft);border-radius:5px}
+  .chart .fill{height:100%;border-radius:5px;transition:width .35s}
+  .chart .base{position:absolute;top:-3px;bottom:-3px;width:2px;background:#1d2433;opacity:.55}
+  .st-pursue{background:#2f8f86} .st-warm{background:#d39a2c} .st-next{background:#7d8aa0} .st-declined{background:#c9ced6}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle}
+  .delta{font-size:11px;font-weight:650} .up{color:var(--green)} .down{color:var(--red)}
+  .stack{display:flex;height:26px;border-radius:6px;overflow:hidden;margin:8px 0}
+  .stack div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:600}
+  footer{border-top:1px solid var(--line);background:#fff;padding:12px 24px;font-size:12.5px;color:var(--muted);display:flex;gap:22px;flex-wrap:wrap;justify-content:center}
+  footer b{color:var(--ink)}
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(30px);opacity:0;background:#1d2433;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;transition:.25s;z-index:40;pointer-events:none}
+  .toast.on{opacity:1;transform:translateX(-50%)}
+  .empty{color:var(--muted);font-size:12.5px;text-align:center;padding:16px 4px}
+  @media (max-width:1100px){.grid2{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.rules{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="banner">Personal demo by Kavish — synthetic data, not Pixxel's real system.</div>
+<header>
+  <div>
+    <h1>Publication Review &amp; Partnerships</h1>
+    <div class="sub">Science Programme prototype · register → triage → review → clear → submit</div>
+  </div>
+  <div class="spacer"></div>
+  <label class="ctl" id="revWrap" style="display:none">Reviewer sub-role
+    <select id="revRole" onchange="setRevRole(this.value)">
+      <option value="eng">Payload engineer</option>
+      <option value="legal">Legal / IP</option>
+      <option value="sci">Senior scientist</option>
+    </select>
+  </label>
+  <label class="ctl">Viewing as
+    <select id="role" onchange="setRole(this.value)">
+      <option value="scientist">Scientist</option>
+      <option value="reviewer">Reviewer</option>
+      <option value="po">Programme owner (Kavish)</option>
+      <option value="vp">VP</option>
+    </select>
+  </label>
+  <button class="btn sm" onclick="resetDemo()" title="Restore the 6 seed papers">Reset demo</button>
+</header>
+<nav class="tabs" id="tabs" style="display:none"></nav>
+<main id="main"></main>
+<footer>
+  <span><b>How it maps to Jira / Confluence:</b></span>
+  <span>Papers = Jira <b>PUB</b> issues (status = workflow, audit = issue history)</span>
+  <span>Partners = Jira <b>PART</b> issues</span>
+  <span>Review policy &amp; scoring rubric = <b>Confluence</b> pages</span>
+</footer>
+<div id="ov"><div class="scrim" onclick="closeDrawer()"></div><aside class="drawer" id="drawer"></aside></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------- constants ---------- */
+const STATUSES = ['Submitted','Triage','In Review','Changes Requested','Approved','Submitted to Venue','Escalated to VP'];
+const REV = {eng:'Payload engineer', legal:'Legal / IP', sci:'Senior scientist'};
+const REV_SHORT = {eng:'Payload', legal:'Legal/IP', sci:'Sr scientist'};
+const TRIG = {payload:'Payload performance', specs:'Unreleased specs', partner:'Partner data', external:'Non-Pixxel co-author'};
+const ME_SCIENTIST = 'Dr P. Nair';
+const DAY = 864e5, HOUR = 36e5;
+const STORE = 'pubreview-demo-v1';
+
+/* ---------- time helpers ---------- */
+function addWorkingDays(ts, n){ const d = new Date(ts); let added = 0;
+  while(added < n){ d.setDate(d.getDate()+1); const w = d.getDay(); if(w!==0 && w!==6) added++; }
+  return d.getTime(); }
+function fmtDate(ts){ return new Date(ts).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); }
+function fmtDay(ts){ return new Date(ts).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}); }
+function dur(ms){ const h = Math.floor(ms/HOUR), d = Math.floor(h/24);
+  if(d>=1) return d+'d '+(h%24)+'h'; const m = Math.floor((ms%HOUR)/6e4); return h+'h '+m+'m'; }
+function slaFor(deadline, start){
+  if(deadline - start < 7*DAY) return {type:'48 h (deadline < 7 days)', due:start+48*HOUR};
+  return {type:'5 working days', due:addWorkingDays(start,5)};
+}
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- routing rules ---------- */
+function anyTrigger(t){ return Object.values(t).some(Boolean); }
+function routeFor(t){
+  const r = [];
+  if(t.payload || t.specs) r.push({rev:'eng', why:[t.payload&&TRIG.payload, t.specs&&TRIG.specs].filter(Boolean).join(' + ')});
+  if(t.partner || t.external) r.push({rev:'legal', why:[t.partner&&TRIG.partner, t.external&&TRIG.external].filter(Boolean).join(' + ')});
+  r.push({rev:'sci', why: anyTrigger(t) ? 'Every paper (scientific quality)' : 'No triggers: light path'});
+  return r;
+}
+function pathOf(t){ return anyTrigger(t) ? 'Full panel' : 'Light path'; }
+
+/* ---------- seed data ---------- */
+function nextFriday(now){ const d = new Date(now); let k = (5 - d.getDay() + 7) % 7; if(k===0) k = 7; if(k>=7) k = 6;
+  d.setDate(d.getDate()+k); d.setHours(17,0,0,0); return d.getTime(); }
+
+function makePaper(o, now){
+  const p = Object.assign({version:1, reviews:{}, audit:[], versions:[], clearanceId:null, slaStart:null, slaDue:null, slaType:null,
+    approvedAt:null, venueAt:null, escalation:null, triageNote:'', coauthors:''}, o);
+  p.required = routeFor(p.triggers).map(r => r.rev);
+  p.required.forEach(r => { if(!p.reviews[r]) p.reviews[r] = {status:'pending', comment:'', at:null}; });
+  if(!p.versions.length) p.versions = [{v:1, file:fileName(p,1), at:p.createdAt, stamp:null}];
+  return p;
+}
+function fileName(p, v, suffix){ return p.id.toLowerCase()+'_v'+v+(suffix||'')+'.pdf'; }
+
+function seed(){
+  const now = Date.now();
+  const A = (p, ts, who, action, extra) => p.audit.push(Object.assign({ts, v:p.version, who, action, approver:'', note:''}, extra||{}));
+  const papers = [];
+
+  // 1. No-trigger fast path, already at the venue
+  let p = makePaper({id:'PUB-101', title:'Crop-stress indices from public hyperspectral sample data', venue:'IGARSS 2027 (abstract)',
+    deadline: now+34*DAY, author:ME_SCIENTIST, coauthors:'S. Joshi (Pixxel)', triggers:{payload:false,specs:false,partner:false,external:false},
+    status:'Submitted to Venue', createdAt: now-5*DAY}, now);
+  p.slaStart = now-4.6*DAY; Object.assign(p, (s => ({slaType:s.type, slaDue:s.due}))(slaFor(p.deadline,p.slaStart)));
+  p.reviews.sci = {status:'approved', comment:'Public sample data only. Fine to go.', at: now-3.9*DAY};
+  p.approvedAt = now-3.9*DAY; p.clearanceId = 'CLR-PUB-101-v1'; p.versions[0].stamp = p.clearanceId; p.venueAt = now-3*DAY;
+  A(p, now-5*DAY, ME_SCIENTIST, 'Registered (2-min form)');
+  A(p, now-4.6*DAY, 'Programme owner', 'Triaged: no triggers → light path', {note:'Routed to Senior scientist only'});
+  A(p, now-3.9*DAY, REV.sci, 'Approved', {approver:REV.sci, note:'Public sample data only'});
+  A(p, now-3.9*DAY, 'System', 'Clearance ID issued', {approver:REV.sci, note:'CLR-PUB-101-v1 stamped on pub-101_v1.pdf'});
+  A(p, now-3*DAY, 'Programme owner', 'Submitted to venue', {note:'File pub-101_v1.pdf (CLR-PUB-101-v1)'});
+  papers.push(p);
+
+  // 2. Payload-sensitive, SLA breached (engineer silent)
+  p = makePaper({id:'PUB-102', title:'On-orbit SNR characterisation across VNIR bands', venue:'SPIE Remote Sensing 2027',
+    deadline: now+40*DAY, author:'R. Kulkarni', coauthors:'A. Sharma (Pixxel)', triggers:{payload:true,specs:true,partner:false,external:false},
+    status:'In Review', createdAt: now-11*DAY}, now);
+  p.slaStart = now-10*DAY; Object.assign(p, (s => ({slaType:s.type, slaDue:s.due}))(slaFor(p.deadline,p.slaStart)));
+  p.reviews.sci = {status:'approved', comment:'Method is sound.', at: now-8*DAY};
+  A(p, now-11*DAY, 'R. Kulkarni', 'Registered (2-min form)');
+  A(p, now-10*DAY, 'Programme owner', 'Triaged: payload + specs → full panel', {note:'Routed to Payload engineer, Senior scientist'});
+  A(p, now-8*DAY, REV.sci, 'Approved', {approver:REV.sci});
+  A(p, now-2*DAY, 'Programme owner', 'Nudged Payload engineer', {note:'Backup engineer on call past SLA halfway'});
+  papers.push(p);
+
+  // 3. Partner data, changes requested by Legal
+  p = makePaper({id:'PUB-103', title:'Soil organic carbon mapping with partner field spectra', venue:'ISPRS Congress 2027',
+    deadline: now+25*DAY, author:ME_SCIENTIST, coauthors:'AgriTech field team (partner)', triggers:{payload:false,specs:false,partner:true,external:false},
+    status:'Changes Requested', createdAt: now-4*DAY}, now);
+  p.slaStart = now-3.5*DAY; Object.assign(p, (s => ({slaType:s.type, slaDue:s.due}))(slaFor(p.deadline,p.slaStart)));
+  p.reviews.sci = {status:'approved', comment:'Good validation design.', at: now-2.5*DAY};
+  p.reviews.legal = {status:'changes', comment:'Partner agreement needs 30 days\' notice before publication. Remove plot coordinates from Table 2.', at: now-1.5*DAY};
+  A(p, now-4*DAY, ME_SCIENTIST, 'Registered (2-min form)');
+  A(p, now-3.5*DAY, 'Programme owner', 'Triaged: partner data → full panel', {note:'Routed to Legal / IP, Senior scientist'});
+  A(p, now-2.5*DAY, REV.sci, 'Approved', {approver:REV.sci});
+  A(p, now-1.5*DAY, REV.legal, 'Requested changes', {note:'Remove plot coordinates; give partner 30-day notice'});
+  papers.push(p);
+
+  // 4. External co-author, sitting in triage (author ticked nothing; PO caught it)
+  p = makePaper({id:'PUB-104', title:'Methane plume detection benchmark', venue:'CVPR EarthVision 2027 workshop',
+    deadline: now+45*DAY, author:'A. Sharma', coauthors:'J. Alvarez (Stanford)', triggers:{payload:false,specs:false,partner:false,external:true},
+    status:'Triage', createdAt: now-0.8*DAY,
+    triageNote:'Author ticked no triggers. Co-author is at Stanford, so I added "Non-Pixxel co-author" → Legal / IP joins the panel.'}, now);
+  A(p, now-0.8*DAY, 'A. Sharma', 'Registered (2-min form)', {note:'Author declared no triggers'});
+  A(p, now-0.3*DAY, 'Programme owner', 'Triage: added trigger "Non-Pixxel co-author"', {note:'Authors don\'t self-declare; I check'});
+  papers.push(p);
+
+  // 5. "Friday deadline" 48-hour case: accepted paper, camera-ready due Friday
+  const fri = nextFriday(now);
+  p = makePaper({id:'PUB-105', title:'Fire radiative power retrieval (accepted, camera-ready)', venue:'Accepted paper: camera-ready due Friday',
+    deadline: fri, author:ME_SCIENTIST, coauthors:'M. Chen (partner university)', triggers:{payload:true,specs:false,partner:false,external:true},
+    status:'In Review', createdAt: now-22*HOUR}, now);
+  p.slaStart = now-20*HOUR; Object.assign(p, (s => ({slaType:s.type, slaDue:s.due}))(slaFor(p.deadline,p.slaStart)));
+  p.reviews.legal = {status:'approved', comment:'Partner agreement allows it. Co-author agreed to hold any preprint until clearance.', at: now-6*HOUR};
+  p.reviews.sci = {status:'approved', comment:'Camera-ready changes are cosmetic.', at: now-4*HOUR};
+  A(p, now-22*HOUR, ME_SCIENTIST, 'Registered (2-min form)', {note:'Deadline Friday → 48 h SLA'});
+  A(p, now-20*HOUR, 'Programme owner', 'Triaged: payload + external co-author → full panel', {note:'Checked what the conference already holds and the camera-ready rules; asked co-author to hold preprint'});
+  A(p, now-6*HOUR, REV.legal, 'Approved', {approver:REV.legal, note:'Co-author holds preprint'});
+  A(p, now-4*HOUR, REV.sci, 'Approved', {approver:REV.sci});
+  papers.push(p);
+
+  // 6. Escalated to VP
+  p = makePaper({id:'PUB-106', title:'SWIR band-depth retrieval for mineral mapping', venue:'IEEE WHISPERS 2027',
+    deadline: now+9*DAY, author:'K. Desai', coauthors:'—', triggers:{payload:false,specs:true,partner:false,external:false},
+    status:'Escalated to VP', createdAt: now-5*DAY}, now);
+  p.slaStart = now-4*DAY; Object.assign(p, (s => ({slaType:s.type, slaDue:s.due}))(slaFor(p.deadline,p.slaStart)));
+  p.reviews.sci = {status:'approved', comment:'Strong result.', at: now-3*DAY};
+  p.reviews.eng = {status:'escalated', comment:'Fig. 4 shows unreleased SWIR band centres. Redacting changes the headline result, and the author wants to keep it.', at: now-1*DAY};
+  p.escalation = {by:'eng', reason:p.reviews.eng.comment, at: now-1*DAY};
+  A(p, now-5*DAY, 'K. Desai', 'Registered (2-min form)');
+  A(p, now-4*DAY, 'Programme owner', 'Triaged: unreleased specs → full panel', {note:'Routed to Payload engineer, Senior scientist'});
+  A(p, now-3*DAY, REV.sci, 'Approved', {approver:REV.sci});
+  A(p, now-1*DAY, REV.eng, 'Escalated to VP', {note:'Unreleased SWIR band centres in Fig. 4'});
+  papers.push(p);
+
+  return {papers, nextId:107, weights:{fit:25,value:25,effort:20,speed:15,mom:15}, v2fit:false,
+          ui:{role:'scientist', revRole:'eng', tab:'main'}};
+}
+
+/* ---------- partners (your scores: prep book table) ---------- */
+const PARTNERS = [
+  {key:'PART-1', name:'IIT Bombay', fit:9, fit2:10, value:8, effort:9, speed:7, mom:8, stage:'pursue', decision:'Pursue', note:'Joint papers + talent at low effort; propose a scoped first project with a date'},
+  {key:'PART-2', name:'AgriTech', fit:7, fit2:6, value:9, effort:6, speed:10, mom:8, stage:'pursue', decision:'Pursue: time-boxed pilot', note:'Co-led with commercial; close if no decision in 6 weeks'},
+  {key:'PART-3', name:'Stanford', fit:8, fit2:8, value:8, effort:6, speed:6, mom:4, stage:'pursue', decision:'Pursue: two attempts', note:'Two dated asks, the second through a Pixxel scientist; else NSRI takes the slot'},
+  {key:'PART-4', name:'NSRI', fit:9, fit2:10, value:9, effort:2, speed:3, mom:5, stage:'warm', decision:'Keep warm', note:'One capped Legal scoping call (6–9 month lead time)'},
+  {key:'PART-5', name:'European consortium', fit:8, fit2:8, value:9, effort:2, speed:4, mom:5, stage:'next', decision:'Next quarter', note:'Request the draft MoU now for a Legal read'},
+  {key:'PART-6', name:'Tier-2 university', fit:2, fit2:4, value:3, effort:9, speed:9, mom:8, stage:'declined', decision:'Declined politely', note:'Offer public sample data + a guest talk; revisit in 2 quarters'},
+];
+const STAGES = {pursue:'Pursue', warm:'Keep warm', next:'Next quarter', declined:'Declined politely'};
+const CRIT = [['fit','Fit'],['value','Value'],['effort','Effort (10 = light)'],['speed','Speed'],['mom','Momentum']];
+const DEFAULT_W = {fit:25,value:25,effort:20,speed:15,mom:15};
+
+/* ---------- state ---------- */
+let state;
+function load(){ try{ const raw = localStorage.getItem(STORE); if(raw){ state = JSON.parse(raw); return; } }catch(e){}
+  state = seed(); }
+function save(){ try{ localStorage.setItem(STORE, JSON.stringify(state)); }catch(e){} }
+function resetDemo(){ if(!confirm('Reset to the 6 seed papers? Your demo changes will be lost.')) return;
+  const ui = state.ui; state = seed(); state.ui = ui; save(); closeDrawer(); render(); toast('Demo data reset'); }
+load();
+const P = id => state.papers.find(p => p.id === id);
+
+function audit(p, who, action, extra){ p.audit.push(Object.assign({ts:Date.now(), v:p.version, who, action, approver:'', note:''}, extra||{})); }
+function startSla(p){ const s = slaFor(p.deadline, Date.now()); p.slaStart = Date.now(); p.slaDue = s.due; p.slaType = s.type; }
+function isBreached(p){ return p.status === 'In Review' && p.slaDue && Date.now() > p.slaDue; }
+function pastHalf(p){ return p.status === 'In Review' && p.slaDue && Date.now() > p.slaStart + (p.slaDue - p.slaStart)/2; }
+
+/* ---------- actions ---------- */
+function submitPaper(ev){
+  ev.preventDefault();
+  const f = ev.target, now = Date.now();
+  const t = {payload:f.payload.checked, specs:f.specs.checked, partner:f.partner.checked, external:f.external.checked};
+  const id = 'PUB-' + (state.nextId++);
+  const p = makePaper({id, title:f.title.value.trim(), venue:f.venue.value.trim(), deadline:new Date(f.deadline.value+'T17:00').getTime(),
+    author:ME_SCIENTIST, coauthors:f.coauthors.value.trim(), triggers:t, status:'Submitted', createdAt:now}, now);
+  audit(p, ME_SCIENTIST, 'Registered (2-min form)', {note:'Declared: '+(anyTrigger(t) ? Object.keys(t).filter(k=>t[k]).map(k=>TRIG[k]).join(', ') : 'no triggers')});
+  state.papers.push(p); save(); render();
+  toast(id+' registered. Proposed routing: '+p.required.map(r=>REV_SHORT[r]).join(' + '));
+}
+function triage(id){ const p = P(id); p.status = 'Triage';
+  audit(p, 'Programme owner', 'Triage started', {note:'Checking declared triggers against the paper'}); save(); render(); refreshDrawer(); }
+function setTrigger(id, k, val){ const p = P(id); p.triggers[k] = val;
+  const old = p.required.slice(); p.required = routeFor(p.triggers).map(r => r.rev);
+  p.required.forEach(r => { if(!p.reviews[r]) p.reviews[r] = {status:'pending', comment:'', at:null}; });
+  Object.keys(p.reviews).forEach(r => { if(!p.required.includes(r)) delete p.reviews[r]; });
+  audit(p, 'Programme owner', 'Triage: '+(val?'added':'removed')+' trigger "'+TRIG[k]+'"', {note:'Panel: '+p.required.map(r=>REV[r]).join(', ')});
+  save(); render(); refreshDrawer(); }
+function route(id){ const p = P(id); p.status = 'In Review'; startSla(p);
+  audit(p, 'Programme owner', 'Routed: '+pathOf(p.triggers).toLowerCase(), {note:p.required.map(r=>REV[r]).join(', ')+' · SLA '+p.slaType+', due '+fmtDate(p.slaDue)});
+  save(); render(); refreshDrawer(); toast(id+' routed to '+p.required.map(r=>REV_SHORT[r]).join(' + ')+' · SLA '+p.slaType); }
+
+function decide(id, rev, decision){
+  const p = P(id), c = (document.getElementById('cmt')||{}).value?.trim() || '';
+  const errEl = document.getElementById('decErr');
+  if(decision !== 'approved' && !c){ errEl.textContent = 'Add a comment so the author knows what to change.'; return; }
+  p.reviews[rev] = {status:decision, comment:c, at:Date.now()};
+  if(decision === 'approved'){
+    audit(p, REV[rev], 'Approved', {approver:REV[rev], note:c});
+    if(p.required.every(r => p.reviews[r].status === 'approved')){
+      p.status = 'Approved'; p.approvedAt = Date.now(); p.clearanceId = 'CLR-'+p.id+'-v'+p.version;
+      p.versions[p.versions.length-1].stamp = p.clearanceId;
+      audit(p, 'System', 'Clearance ID issued', {approver:p.required.map(r=>REV_SHORT[r]).join(', '), note:p.clearanceId+' stamped on '+p.versions[p.versions.length-1].file});
+      toast(p.id+' approved by the full panel · '+p.clearanceId);
+    } else toast('Approved. Waiting on '+p.required.filter(r=>p.reviews[r].status!=='approved').map(r=>REV_SHORT[r]).join(', '));
+  } else if(decision === 'changes'){
+    p.status = 'Changes Requested'; audit(p, REV[rev], 'Requested changes', {note:c}); toast('Sent back to the author');
+  } else {
+    p.status = 'Escalated to VP'; p.escalation = {by:rev, reason:c, at:Date.now()};
+    audit(p, REV[rev], 'Escalated to VP', {note:c}); toast('Escalated. VP decides redact / delay / extend');
+  }
+  save(); render(); refreshDrawer();
+}
+function resubmit(id){ const p = P(id); p.version++;
+  p.versions.push({v:p.version, file:fileName(p,p.version), at:Date.now(), stamp:null});
+  p.required.forEach(r => p.reviews[r] = {status:'pending', comment:'', at:null});
+  p.status = 'In Review'; startSla(p);
+  audit(p, p.author, 'Uploaded revised version v'+p.version, {note:'Material change → full re-review; SLA restarts from complete request'});
+  save(); render(); refreshDrawer(); toast(p.id+' v'+p.version+' sent back to the panel'); }
+
+function vpDecide(id, choice){
+  const p = P(id), note = (document.getElementById('vpn-'+id)||{}).value?.trim() || '';
+  const by = p.escalation ? p.escalation.by : null;
+  let detail;
+  if(choice === 'redact'){ p.version++; p.versions.push({v:p.version, file:fileName(p,p.version,'_redacted'), at:Date.now(), stamp:null});
+    detail = 'Redact: sensitive content removed in v'+p.version+'; back to review'; }
+  if(choice === 'delay'){ p.deadline = p.deadline + 60*DAY; detail = 'Delay: target the next venue cycle ('+fmtDay(p.deadline)+'); back to review'; }
+  if(choice === 'extend'){ p.deadline = p.deadline + 14*DAY; detail = 'Extend: chair-approved extension to '+fmtDay(p.deadline)+'; back to review'; }
+  if(by) p.reviews[by] = {status:'pending', comment:'', at:null};
+  p.escalation = Object.assign(p.escalation||{}, {decision:choice, decidedAt:Date.now()});
+  p.status = 'In Review'; startSla(p);
+  audit(p, 'VP', 'VP decision: '+choice, {approver:'VP', note:detail+(note?' · '+note:'')});
+  save(); render(); refreshDrawer(); toast('VP chose '+choice+'. '+p.id+' goes back to review (never skipped)'); }
+
+function submitToVenue(id, v){
+  const p = P(id); const ver = p.versions.find(x => x.v === +v);
+  const err = document.getElementById('venueErr');
+  if(p.status !== 'Approved' || !ver || !ver.stamp || ver.stamp !== p.clearanceId){
+    const msg = 'Blocked: only the approved, version-stamped file ('+(p.clearanceId ? p.versions.find(x=>x.stamp===p.clearanceId).file : 'none yet')+') can go to the venue.';
+    if(err) err.textContent = msg; else toast(msg); return; }
+  p.status = 'Submitted to Venue'; p.venueAt = Date.now();
+  audit(p, 'Programme owner', 'Submitted to venue', {note:'File '+ver.file+' ('+p.clearanceId+')'});
+  save(); render(); refreshDrawer(); toast(p.id+' submitted with '+ver.file); }
+
+/* ---------- small renderers ---------- */
+const pill = s => `<span class="pill s-${s.replace(/\s/g,'')}">${s}</span>`;
+function revChips(p){ return p.required.map(r => { const s = p.reviews[r].status;
+  return `<span class="rv ${s}" title="${REV[r]}: ${s}"><i></i>${REV_SHORT[r]}</span>`; }).join(''); }
+function pathTag(p){ const f = anyTrigger(p.triggers); return `<span class="tag ${f?'full':'light'}">${pathOf(p.triggers)}</span>`; }
+function slaHtml(p){
+  if(!p.slaDue) return `<span class="sla paused">SLA starts on routing</span>`;
+  if(p.status === 'Changes Requested') return `<span class="sla paused">Clock paused (with author)</span>`;
+  if(p.status === 'Escalated to VP') return `<span class="sla paused">With VP</span>`;
+  if(p.status !== 'In Review') return '';
+  return `<span class="sla" data-due="${p.slaDue}"></span>`;
+}
+function progress(p){ const base = {'Submitted':10,'Triage':22,'In Review':40,'Changes Requested':40,'Escalated to VP':40,'Approved':88,'Submitted to Venue':100}[p.status];
+  if(['In Review','Changes Requested','Escalated to VP'].includes(p.status)){
+    const n = p.required.filter(r => p.reviews[r].status === 'approved').length; return base + Math.round(40*n/p.required.length); }
+  return base; }
+function tickCountdowns(){ document.querySelectorAll('[data-due]').forEach(el => { const d = +el.dataset.due - Date.now();
+  el.textContent = d < 0 ? 'SLA breached ' + dur(-d) + ' ago' : dur(d) + ' left';
+  el.className = 'sla ' + (d < 0 ? 'breach' : 'ok'); }); }
+setInterval(tickCountdowns, 20000);
+function toast(m){ const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove('on'), 3200); }
+
+/* ---------- role / tab ---------- */
+function setRole(r){ state.ui.role = r; state.ui.tab = 'main'; save(); closeDrawer(); render(); }
+function setRevRole(r){ state.ui.revRole = r; save(); closeDrawer(); render(); }
+function setTab(t){ state.ui.tab = t; save(); render(); }
+
+function render(){
+  const {role, revRole, tab} = state.ui;
+  document.getElementById('role').value = role;
+  document.getElementById('revWrap').style.display = role === 'reviewer' ? '' : 'none';
+  document.getElementById('revRole').value = revRole;
+  const tabs = document.getElementById('tabs');
+  if(role === 'po' || role === 'vp'){
+    tabs.style.display = 'flex';
+    tabs.innerHTML = `<div class="tab ${tab==='main'?'on':''}" onclick="setTab('main')">${role==='po'?'Review pipeline':'Dashboard'}</div>
+      <div class="tab ${tab==='partners'?'on':''}" onclick="setTab('partners')">Partnerships</div>`;
+  } else tabs.style.display = 'none';
+  const m = document.getElementById('main');
+  if((role==='po'||role==='vp') && tab==='partners') m.innerHTML = viewPartners();
+  else m.innerHTML = {scientist:viewScientist, reviewer:viewReviewer, po:viewPO, vp:viewVP}[role]();
+  if(role === 'scientist') updatePreview();
+  tickCountdowns();
+}
+
+/* ---------- Scientist ---------- */
+function viewScientist(){
+  const mine = state.papers.filter(p => p.author === ME_SCIENTIST).slice().reverse();
+  return `<div class="grid2">
+  <div class="card">
+    <h2>Submit a paper <span class="muted small" style="font-weight:400">· signed in as ${ME_SCIENTIST}</span></h2>
+    <form id="sf" onsubmit="submitPaper(event)" oninput="updatePreview()">
+      <label class="field"><span>Title</span><input type="text" name="title" required placeholder="e.g. Leaf nitrogen retrieval from field spectra"></label>
+      <label class="field"><span>Venue</span><input type="text" name="venue" required placeholder="e.g. IGARSS 2027"></label>
+      <label class="field"><span>Venue deadline</span><input type="date" name="deadline" required></label>
+      <label class="field"><span>Co-authors</span><input type="text" name="coauthors" placeholder="Name (affiliation), …"></label>
+      <div class="field"><span>Does the paper include… (I'll double-check at triage)</span>
+        <div class="checks">
+          <label><input type="checkbox" name="payload"> Payload performance data</label>
+          <label><input type="checkbox" name="specs"> Unreleased specifications</label>
+          <label><input type="checkbox" name="partner"> Partner data</label>
+          <label><input type="checkbox" name="external"> A non-Pixxel co-author</label>
+        </div></div>
+      <div class="preview" id="preview"></div>
+      <div style="display:flex;gap:8px"><button class="btn primary" type="submit">Register paper</button>
+        <button class="btn" type="button" onclick="fillExample()">Fill demo example</button></div>
+    </form>
+  </div>
+  <div class="card">
+    <h2>My papers</h2>
+    ${mine.length ? mine.map(p => `<div class="paper">
+      <div class="top"><div><div class="title">${esc(p.title)}</div>
+        <div class="muted small">${p.id} · ${esc(p.venue)} · due ${fmtDay(p.deadline)} · v${p.version}</div></div>${pill(p.status)}</div>
+      <div class="bar"><div style="width:${progress(p)}%"></div></div>
+      <div class="small">${pathTag(p)} ${revChips(p)} &nbsp; ${slaHtml(p)}</div>
+      ${p.status==='Changes Requested' ? `<div class="note"><b>Changes requested:</b> ${p.required.filter(r=>p.reviews[r].status==='changes').map(r=>REV[r]+': '+esc(p.reviews[r].comment)).join('<br>')}
+        <div class="actions"><button class="btn sm primary" onclick="resubmit('${p.id}')">Upload revised version (v${p.version+1})</button></div></div>`:''}
+      ${p.status==='Escalated to VP' ? `<div class="note vio">With the VP to decide how (redact, delay or extend). Review still happens.</div>`:''}
+      ${p.clearanceId ? `<div class="small muted" style="margin-top:6px">Cleared file: <b>${p.versions.find(v=>v.stamp===p.clearanceId).file}</b> · ${p.clearanceId}</div>`:''}
+      <div class="actions"><button class="btn sm" onclick="openDrawer('${p.id}')">Details &amp; history</button></div>
+    </div>`).join('') : '<div class="empty">No papers yet.</div>'}
+  </div></div>`;
+}
+function fillExample(){ const f = document.getElementById('sf');
+  f.title.value = 'Leaf nitrogen retrieval with partner field spectra'; f.venue.value = 'IGARSS 2027';
+  const d = new Date(Date.now()+30*DAY); while(d.getDay()===0||d.getDay()===6) d.setDate(d.getDate()+1);
+  f.deadline.value = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  f.coauthors.value = 'S. Joshi (Pixxel)'; f.partner.checked = true; updatePreview(); }
+function updatePreview(){ const f = document.getElementById('sf'), el = document.getElementById('preview'); if(!f||!el) return;
+  const t = {payload:f.payload.checked, specs:f.specs.checked, partner:f.partner.checked, external:f.external.checked};
+  const r = routeFor(t);
+  let sla = 'Pick a deadline to see the SLA.';
+  if(f.deadline.value){ const dl = new Date(f.deadline.value+'T17:00').getTime(), s = slaFor(dl, Date.now());
+    sla = `Deadline in ${Math.max(0,Math.ceil((dl-Date.now())/DAY))} days → <b>${s.type}</b> SLA`; }
+  el.innerHTML = `<div style="margin-bottom:4px"><b>Routing preview:</b> ${pathTag({triggers:t})}</div>
+    ${r.map(x => `<div class="small">${esc(x.why)} <span class="arrow">→</span> <b>${REV[x.rev]}</b></div>`).join('')}
+    <div class="small" style="margin-top:4px">${sla}</div>`; }
+
+/* ---------- Reviewer ---------- */
+function viewReviewer(){
+  const me = state.ui.revRole;
+  const queue = state.papers.filter(p => p.status==='In Review' && p.required.includes(me) && p.reviews[me].status==='pending')
+    .sort((a,b) => a.slaDue - b.slaDue);
+  const done = state.papers.filter(p => p.reviews[me] && p.reviews[me].status!=='pending');
+  return `<div class="card" style="margin-bottom:18px">
+    <h2>Assigned to me · ${REV[me]} <span class="muted small" style="font-weight:400">(${queue.length} waiting, most urgent first)</span></h2>
+    ${queue.length ? `<table><tr><th>Paper</th><th>Venue deadline</th><th>Why you</th><th>SLA</th><th>Time left</th><th></th></tr>
+      ${queue.map(p => { const why = routeFor(p.triggers).find(x=>x.rev===me).why; return `<tr class="click" onclick="openDrawer('${p.id}')">
+        <td><b>${esc(p.title)}</b><div class="muted small">${p.id} · v${p.version} · ${esc(p.author)}</div></td>
+        <td>${fmtDay(p.deadline)}</td><td class="small">${esc(why)}</td><td class="small">${p.slaType}</td>
+        <td>${slaHtml(p)} ${pastHalf(p)?'<div><span class="tag half">Past ½ SLA: backup steps in</span></div>':''}</td>
+        <td><button class="btn sm primary">Open</button></td></tr>`; }).join('')}</table>`
+      : '<div class="empty">Nothing waiting for you. Switch sub-role to see other queues.</div>'}
+  </div>
+  <div class="card"><h2>My recent decisions</h2>
+    ${done.length ? `<table><tr><th>Paper</th><th>Decision</th><th>Comment</th><th>When</th></tr>
+      ${done.map(p => `<tr class="click" onclick="openDrawer('${p.id}')"><td>${esc(p.title)}<div class="muted small">${p.id}</div></td>
+        <td>${({approved:'Approved',changes:'Changes requested',escalated:'Escalated'})[p.reviews[me].status]}</td>
+        <td class="small">${esc(p.reviews[me].comment)||'—'}</td><td class="small">${fmtDate(p.reviews[me].at)}</td></tr>`).join('')}</table>`
+      : '<div class="empty">No decisions yet.</div>'}
+  </div>`;
+}
+
+/* ---------- Programme owner ---------- */
+function viewPO(){
+  const breached = state.papers.filter(isBreached), esc_ = state.papers.filter(p=>p.status==='Escalated to VP');
+  return `<div class="card rules">
+    <div class="rule"><b>Auto-routing rules</b>
+      Payload performance / unreleased specs <span class="arrow">→</span> Payload engineer<br>
+      Partner data / non-Pixxel co-author <span class="arrow">→</span> Legal / IP<br>
+      Every paper <span class="arrow">→</span> Senior scientist · no trigger = light path</div>
+    <div class="rule"><b>SLA</b>5 working days from a complete request; 48 h if the venue deadline is &lt; 7 days away.</div>
+    <div class="rule"><b>Gate to venue</b>Only the approved, version-stamped file (clearance ID) can be submitted.</div>
+    <div class="rule"><b>Right now</b>
+      <span class="tag ${breached.length?'breach':''}">${breached.length} SLA breach${breached.length===1?'':'es'}</span>
+      <span class="tag" style="background:var(--violet-soft);color:var(--violet)">${esc_.length} with VP</span><br>
+      <span class="small muted">I coordinate; I don't clear risk.</span></div>
+  </div>
+  <div class="board">${STATUSES.map(s => { const ps = state.papers.filter(p=>p.status===s);
+    return `<div class="col ${s==='Escalated to VP'?'esc':''}"><h4><span>${s}</span><span>${ps.length}</span></h4>
+      ${ps.map(p => `<div class="kc ${isBreached(p)?'breached':''}" onclick="openDrawer('${p.id}')">
+        <div class="id">${p.id} · v${p.version}</div><div class="t">${esc(p.title)}</div>
+        <div class="muted" style="font-size:11.5px">${esc(p.venue)}<br>Deadline ${fmtDay(p.deadline)}</div>
+        <div>${pathTag(p)}${isBreached(p)?'<span class="tag breach">SLA BREACH</span>':''}${pastHalf(p)&&!isBreached(p)?'<span class="tag half">½ SLA</span>':''}</div>
+        <div>${revChips(p)}</div><div style="margin-top:3px">${slaHtml(p)}</div>
+        ${p.triageNote && s==='Triage' ? `<div class="note info" style="font-size:11.5px">${esc(p.triageNote)}</div>`:''}
+        ${s==='Submitted' ? `<button class="btn sm" onclick="event.stopPropagation();triage('${p.id}')">Start triage</button>`:''}
+        ${s==='Triage' ? `<button class="btn sm primary" onclick="event.stopPropagation();route('${p.id}')">Route to panel</button>`:''}
+        ${s==='Approved' ? `<button class="btn sm primary" onclick="event.stopPropagation();submitToVenue('${p.id}',${p.versions.find(v=>v.stamp===p.clearanceId).v})">Submit ${p.clearanceId}</button>`:''}
+      </div>`).join('') || '<div class="empty">—</div>'}</div>`; }).join('')}</div>
+  <p class="muted small" style="margin-top:10px">Click any card for routing reasons, versions and the full audit trail.</p>`;
+}
+
+/* ---------- VP ---------- */
+function viewVP(){
+  const inReview = state.papers.filter(p => ['In Review','Changes Requested','Escalated to VP'].includes(p.status));
+  const done = state.papers.filter(p => p.approvedAt && p.slaStart);
+  const HISTORY = [2.4, 3.6, 1.1, 4.3, 2.9]; // synthetic: papers cleared earlier this quarter (days, routed → cleared)
+  const all = HISTORY.concat(done.map(p => (p.approvedAt-p.slaStart)/DAY));
+  const avg = all.reduce((s,x)=>s+x,0)/all.length;
+  const breached = state.papers.filter(isBreached), escs = state.papers.filter(p=>p.status==='Escalated to VP');
+  const counts = {}; PARTNERS.forEach(x => counts[x.stage] = (counts[x.stage]||0)+1);
+  return `<div class="kpis">
+    <div class="kpi"><div class="v">${inReview.length}</div><div class="l">Papers in review</div></div>
+    <div class="kpi"><div class="v">${avg.toFixed(1)} d</div><div class="l">Avg turnaround, routed → cleared (${all.length} papers this quarter)</div></div>
+    <div class="kpi ${breached.length?'alert':''}"><div class="v">${breached.length}</div><div class="l">Breached SLAs</div></div>
+    <div class="kpi ${escs.length?'vio':''}"><div class="v">${escs.length}</div><div class="l">Escalations awaiting your decision</div></div>
+  </div>
+  <div class="grid2" style="grid-template-columns:1.4fr 1fr">
+    <div class="card"><h2>Escalations awaiting decision</h2>
+      <p class="muted small" style="margin-top:-6px">You decide <i>how</i> (redact, delay or extend), never <i>whether</i>. Each option sends it back to review.</p>
+      ${escs.length ? escs.map(p => `<div class="paper">
+        <div class="top"><div><div class="title">${esc(p.title)}</div><div class="muted small">${p.id} · ${esc(p.venue)} · deadline ${fmtDay(p.deadline)}</div></div>${pill(p.status)}</div>
+        <div class="note vio"><b>${REV[p.escalation.by]}:</b> ${esc(p.escalation.reason)}</div>
+        <input type="text" id="vpn-${p.id}" placeholder="Optional note for the record" style="width:100%;margin-top:8px">
+        <div class="actions">
+          <button class="btn" onclick="vpDecide('${p.id}','redact')">Redact</button>
+          <button class="btn" onclick="vpDecide('${p.id}','delay')">Delay to next venue</button>
+          <button class="btn" onclick="vpDecide('${p.id}','extend')">Extend deadline</button>
+          <button class="btn sm" onclick="openDrawer('${p.id}')">Details</button></div>
+      </div>`).join('') : '<div class="empty">No escalations. Nothing needs you this week.</div>'}
+      <h3>Breached SLAs</h3>
+      ${breached.length ? breached.map(p => `<div class="small" style="padding:4px 0;cursor:pointer" onclick="openDrawer('${p.id}')">
+        <span class="tag breach">BREACH</span> <b>${p.id}</b> ${esc(p.title)}. Waiting on ${p.required.filter(r=>p.reviews[r].status==='pending').map(r=>REV[r]).join(', ')} · ${slaHtml(p)}</div>`).join('') : '<div class="small muted">None.</div>'}
+    </div>
+    <div class="card"><h2>Partnerships by stage</h2>
+      <div class="stack">${Object.keys(STAGES).filter(k=>counts[k]).map(k=>`<div class="st-${k}" style="flex:${counts[k]}">${counts[k]}</div>`).join('')}</div>
+      ${Object.keys(STAGES).map(k => `<div class="small" style="padding:3px 0"><span class="dot st-${k}"></span><b>${STAGES[k]}</b>: ${PARTNERS.filter(x=>x.stage===k).map(x=>x.name).join(', ')}</div>`).join('')}
+      <h3>Pipeline by status</h3>
+      ${STATUSES.map(s => { const n = state.papers.filter(p=>p.status===s).length; return `<div class="small" style="display:flex;justify-content:space-between;padding:2px 0"><span>${s}</span><b>${n}</b></div>`; }).join('')}
+      <div class="actions"><button class="btn sm" onclick="setTab('partners')">Open partnership scoring →</button></div>
+    </div>
+  </div>`;
+}
+
+/* ---------- Partnerships ---------- */
+function score(x, w, v2){ const tot = CRIT.reduce((s,[k])=>s+w[k],0) || 1;
+  return CRIT.reduce((s,[k]) => s + w[k] * (k==='fit' && v2 ? x.fit2 : x[k]), 0) / tot; }
+function ranked(w, v2){ return PARTNERS.map(x => ({...x, s:score(x,w,v2)}))
+  .sort((a,b) => (Math.round(b.s*100) - Math.round(a.s*100)) || (b.effort-a.effort) || ((v2?b.fit2:b.fit)-(v2?a.fit2:a.fit)) || (b.mom-a.mom)); }
+function setW(k, v){ state.weights[k] = +v; save(); renderPartnersBody(); }
+function preset(w){ state.weights = {...w}; save(); render(); }
+function setV2(v){ state.v2fit = v; save(); renderPartnersBody(); }
+function viewPartners(){
+  const w = state.weights;
+  return `<div class="card" style="margin-bottom:18px">
+    <h2>Scoring weights <span class="muted small" style="font-weight:400">· drag to re-weight; ranking recalculates live</span></h2>
+    <div class="weights">${CRIT.map(([k,l]) => `<div class="w"><label>${l}: <span class="val" id="wv-${k}">${w[k]}</span>%</label>
+      <input type="range" min="0" max="50" step="5" value="${w[k]}" oninput="setW('${k}',this.value)"></div>`).join('')}</div>
+    <div class="actions" style="align-items:center">
+      <button class="btn sm" onclick="preset(DEFAULT_W)">My weights 25/25/20/15/15</button>
+      <button class="btn sm" onclick="preset({fit:20,value:20,effort:20,speed:20,mom:20})">Equal</button>
+      <button class="btn sm" onclick="preset({fit:30,value:35,effort:15,speed:10,mom:10})">Value-heavy 30/35/15/10/10</button>
+      <label class="small" style="display:flex;gap:6px;align-items:center;margin-left:8px"><input type="checkbox" ${state.v2fit?'checked':''} onchange="setV2(this.checked)"> v2 check: fit = brief's 1–5 doubled</label>
+      <span class="small muted" id="wsum"></span>
+    </div>
+  </div>
+  <div class="grid2" style="grid-template-columns:1fr 1fr" id="pbody"></div>`;
+}
+function renderPartnersBody(){
+  const w = state.weights, v2 = state.v2fit, el = document.getElementById('pbody'); if(!el) return;
+  CRIT.forEach(([k]) => { const s = document.getElementById('wv-'+k); if(s) s.textContent = w[k]; });
+  const sum = CRIT.reduce((s,[k])=>s+w[k],0);
+  document.getElementById('wsum').innerHTML = sum===100 ? 'Weights sum to 100%' : `<span style="color:var(--amber)">Weights sum to ${sum}%, normalised to 100</span>`;
+  const r = ranked(w, v2), base = ranked(DEFAULT_W, false), baseRank = {}, baseScore = {};
+  base.forEach((x,i) => { baseRank[x.name] = i; baseScore[x.name] = x.s; });
+  const ties = new Set(); r.forEach((x,i) => { if(i && Math.round(x.s*100)===Math.round(r[i-1].s*100)){ ties.add(x.name); ties.add(r[i-1].name); } });
+  const changed = JSON.stringify(w)!==JSON.stringify(DEFAULT_W) || v2;
+  el.innerHTML = `<div class="card"><h2>Ranking</h2>
+    <table><tr><th>#</th><th>Partner</th><th title="Fit">Fit</th><th>Val</th><th>Eff</th><th>Spd</th><th>Mom</th><th>Score</th><th>Decision</th></tr>
+    ${r.map((x,i) => { const d = baseRank[x.name]-i; return `<tr>
+      <td>${i+1} ${changed && d ? `<span class="delta ${d>0?'up':'down'}">${d>0?'▲':'▼'}${Math.abs(d)}</span>`:''}</td>
+      <td><b>${x.name}</b><div class="muted small">${x.key}</div></td>
+      <td>${v2?x.fit2:x.fit}</td><td>${x.value}</td><td>${x.effort}</td><td>${x.speed}</td><td>${x.mom}</td>
+      <td><b>${x.s.toFixed(2)}</b>${ties.has(x.name)?'<div class="small muted">tie-break</div>':''}</td>
+      <td class="small"><span class="dot st-${x.stage}"></span>${x.decision}<div class="muted">${x.note}</div></td></tr>`; }).join('')}
+    </table>
+    <p class="small muted">Tie-break: lower effort (higher effort score), then fit, then momentum. Scores are my judgements from the brief; within ~0.5 is effectively a tie. Decisions are judgement and don't move with the weights.</p>
+  </div>
+  <div class="card chart"><h2>Weighted score /10</h2>
+    ${r.map(x => `<div class="row"><div>${x.name}</div>
+      <div class="track"><div class="fill st-${x.stage}" style="width:${x.s*10}%"></div>${changed?`<div class="base" title="My default: ${baseScore[x.name].toFixed(2)}" style="left:${baseScore[x.name]*10}%"></div>`:''}</div>
+      <div><b>${x.s.toFixed(2)}</b></div></div>`).join('')}
+    <div class="small muted" style="margin-top:10px">${Object.keys(STAGES).map(k=>`<span class="dot st-${k}"></span>${STAGES[k]}`).join(' &nbsp; ')}${changed?' &nbsp; <span style="display:inline-block;width:2px;height:10px;background:#1d2433;opacity:.55;vertical-align:middle"></span> my default score':''}</div>
+    <div class="note info" style="margin-top:12px">Capacity, not time, is the constraint, so effort (20%) outweighs speed (15%). Three active slots ≈ 10 h/week (assumption to confirm in week one).</div>
+  </div>`;
+}
+const _render = render;
+render = function(){ _render(); if(document.getElementById('pbody')) renderPartnersBody(); };
+
+/* ---------- Drawer: paper detail + audit ---------- */
+let drawerId = null;
+function openDrawer(id){ drawerId = id; document.getElementById('ov').classList.add('open'); refreshDrawer(); }
+function closeDrawer(){ drawerId = null; document.getElementById('ov').classList.remove('open'); }
+document.addEventListener('keydown', e => { if(e.key==='Escape') closeDrawer(); });
+function refreshDrawer(){
+  if(!drawerId) return; const p = P(drawerId), role = state.ui.role, me = state.ui.revRole;
+  const canTriage = role==='po' && ['Submitted','Triage'].includes(p.status);
+  const canReview = role==='reviewer' && p.status==='In Review' && p.required.includes(me) && p.reviews[me].status==='pending';
+  const stamped = p.versions.find(v => v.stamp === p.clearanceId);
+  document.getElementById('drawer').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+      <div><div class="muted small">${p.id} · Jira PUB issue</div><h2>${esc(p.title)}</h2></div>
+      <button class="btn sm" onclick="closeDrawer()">Close ✕</button></div>
+    <div>${pill(p.status)} ${pathTag(p)} ${isBreached(p)?'<span class="tag breach">SLA BREACH</span>':''} ${slaHtml(p)}</div>
+    <div class="kv">
+      <div>Author</div><div>${esc(p.author)}</div><div>Co-authors</div><div>${esc(p.coauthors)||'—'}</div>
+      <div>Venue</div><div>${esc(p.venue)}</div><div>Venue deadline</div><div>${fmtDay(p.deadline)}</div>
+      <div>SLA</div><div>${p.slaDue ? p.slaType+' · due '+fmtDate(p.slaDue) : 'Starts when a complete request is routed'}</div>
+      <div>Current version</div><div>v${p.version} · ${p.versions[p.versions.length-1].file}</div>
+      <div>Clearance ID</div><div>${p.clearanceId ? '<b>'+p.clearanceId+'</b>' : '—'}</div>
+    </div>
+    ${p.triageNote ? `<div class="note info">${esc(p.triageNote)}</div>`:''}
+    <h3>Triggers ${canTriage?'<span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· you can correct these at triage</span>':''}</h3>
+    <div class="checks small">${Object.keys(TRIG).map(k => `<label><input type="checkbox" ${p.triggers[k]?'checked':''} ${canTriage?'':'disabled'} onchange="setTrigger('${p.id}','${k}',this.checked)"> ${TRIG[k]}</label>`).join('')}</div>
+    <h3>Routing (auto)</h3>
+    <div class="route">${routeFor(p.triggers).map(x => { const rv = p.reviews[x.rev]; return `<div><span class="small" style="min-width:230px">${esc(x.why)}</span><span class="arrow">→</span>
+      <span class="rv ${rv.status}"><i></i>${REV[x.rev]}</span><span class="small muted">${rv.status}${rv.comment?': “'+esc(rv.comment)+'”':''}</span></div>`; }).join('')}</div>
+    ${canTriage ? `<div class="actions">${p.status==='Submitted'?`<button class="btn" onclick="triage('${p.id}')">Start triage</button>`:''}
+      <button class="btn primary" onclick="route('${p.id}')">Route to panel &amp; start SLA</button></div>`:''}
+    ${canReview ? `<h3>Your review · ${REV[me]}</h3>
+      <textarea id="cmt" rows="3" style="width:100%" placeholder="Comment (required for changes or escalation)"></textarea>
+      <div class="actions"><button class="btn ok" onclick="decide('${p.id}','${me}','approved')">Approve</button>
+        <button class="btn warn" onclick="decide('${p.id}','${me}','changes')">Request changes</button>
+        <button class="btn danger" onclick="decide('${p.id}','${me}','escalated')">Escalate to VP</button></div>
+      <div class="err" id="decErr"></div>
+      <div class="small muted">There is no "skip review" option. A VP escalation decides redact, delay or extend.</div>`:''}
+    ${role==='vp' && p.status==='Escalated to VP' ? `<h3>Your decision</h3><input type="text" id="vpn-${p.id}" placeholder="Optional note" style="width:100%">
+      <div class="actions"><button class="btn" onclick="vpDecide('${p.id}','redact')">Redact</button><button class="btn" onclick="vpDecide('${p.id}','delay')">Delay</button><button class="btn" onclick="vpDecide('${p.id}','extend')">Extend</button></div>`:''}
+    <h3>Versions</h3>
+    <table><tr><th>Version</th><th>File</th><th>Uploaded</th><th>Stamp</th></tr>
+      ${p.versions.map(v => `<tr><td>v${v.v}</td><td>${v.file}</td><td>${fmtDate(v.at)}</td><td>${v.stamp?'<span class="tag light">'+v.stamp+'</span>':'<span class="muted small">not cleared</span>'}</td></tr>`).join('')}</table>
+    ${role==='po' && ['Approved','In Review','Changes Requested'].includes(p.status) ? `<h3>Submit to venue</h3>
+      <div class="actions" style="align-items:center"><select id="venueV">${p.versions.map(v=>`<option value="${v.v}" ${stamped&&v.v===stamped.v?'selected':''}>${v.file}${v.stamp?' ✓ '+v.stamp:''}</option>`).join('')}</select>
+      <button class="btn primary" onclick="submitToVenue('${p.id}', document.getElementById('venueV').value)">Submit to venue</button></div>
+      <div class="err" id="venueErr"></div>`:''}
+    ${p.venueAt ? `<div class="note info" style="margin-top:10px">Submitted to venue ${fmtDate(p.venueAt)} with <b>${stamped?stamped.file:''}</b> (${p.clearanceId}).</div>`:''}
+    <h3>Audit trail</h3>
+    <table><tr><th>Date</th><th>Ver.</th><th>Who</th><th>Decision / action</th><th>Approver</th><th>Note</th></tr>
+      ${p.audit.slice().reverse().map(a => `<tr><td class="small" style="white-space:nowrap">${fmtDate(a.ts)}</td><td>v${a.v}</td><td class="small">${esc(a.who)}</td>
+        <td class="small"><b>${esc(a.action)}</b></td><td class="small">${esc(a.approver)||'—'}</td><td class="small muted">${esc(a.note)}</td></tr>`).join('')}</table>`;
+  tickCountdowns();
+}
+
+render();
+</script>
+</body>
+</html>

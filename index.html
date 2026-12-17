@@ -27,7 +27,6 @@ DESIGN NOTE (10 lines)
   html{font-size:clamp(14.5px, 0.45vw + 9px, 19px)}
   *{box-sizing:border-box}
   body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg);font-size:1rem;line-height:1.45}
-  .banner{background:var(--amber-soft);color:#6b3d05;border-bottom:1px solid #f1dcb4;text-align:center;padding:0.5rem 0.8571rem;font-size:0.9286rem;font-weight:600}
   header{display:flex;align-items:center;gap:1.1429rem;padding:0.8571rem 1.7143rem;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
   header h1{font-size:1.2143rem;margin:0;font-weight:650}
   header .sub{color:var(--muted);font-size:0.8929rem}
@@ -145,7 +144,6 @@ DESIGN NOTE (10 lines)
 </style>
 </head>
 <body>
-<div class="banner">Personal demo by Kavish — synthetic data, not Pixxel's real system.</div>
 <header>
   <div>
     <h1>Publication Review &amp; Partnerships</h1>
@@ -557,7 +555,7 @@ function viewPO(){
       Payload performance / unreleased specs <span class="arrow">→</span> Payload engineer<br>
       Partner data / non-Pixxel co-author <span class="arrow">→</span> Legal / IP<br>
       Every paper <span class="arrow">→</span> Senior scientist · no trigger = light path</div>
-    <div class="rule"><b>SLA</b>5 working days from a complete request; 48 h if the venue deadline is &lt; 7 days away.</div>
+    <div class="rule"><b>SLA (review time limit)</b>Reviewers must decide within 5 working days from a complete request; 48 h if the venue deadline is &lt; 7 days away.</div>
     <div class="rule"><b>Gate to venue</b>Only the approved, version-stamped file (clearance ID) can be submitted.</div>
     <div class="rule"><b>Right now</b>
       <span class="tag ${breached.length?'breach':''}">${breached.length} SLA breach${breached.length===1?'':'es'}</span>

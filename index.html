@@ -8,13 +8,13 @@
 DESIGN NOTE (10 lines)
 1. One page, five role views behind a top-right switcher: Scientist, Reviewer (+ sub-role), Programme owner, VP; Partnerships is a tab for PO + VP.
 2. Data: one `state` object {papers[], partners[], weights} saved to localStorage (try/catch) so every role reads the same records.
-3. Paper = PUB issue: triggers, required reviewers, per-reviewer decision, versions[], clearanceId, SLA start/due, escalation, audit[].
+3. Paper: triggers, required reviewers, per-reviewer decision, versions[], clearanceId, SLA start/due, escalation, audit[].
 4. Routing: no trigger -> light path (senior scientist only); payload/specs -> + payload eng; partner data/external co-author -> + Legal/IP.
 5. SLA starts when the programme owner routes a complete request: 48 h if venue deadline < 7 days away, else 5 working days.
 6. Flow: Submitted -> Triage -> In Review -> (Changes Requested | Escalated to VP) -> Approved -> Submitted to Venue.
 7. All required reviewers approve -> clearance ID stamped on that version; only that stamped version can go to the venue (guarded).
 8. Escalation: VP picks redact / delay / extend; each one sends the paper back into review. There is no "skip review" path in the code.
-9. Partnerships: your sub-scores x editable weights -> live ranking, tie-break effort -> fit -> momentum; decisions stay as your judgement.
+9. Partnerships: criterion scores x editable weights -> live ranking, tie-break effort -> fit -> momentum; decisions are fixed.
 10. Every action writes an audit row (date, version, who, decision, approver, note), shown in the paper drawer for every role.
 -->
 <style>
@@ -24,39 +24,40 @@ DESIGN NOTE (10 lines)
     --red:#b42318; --red-soft:#fdecea; --blue:#2856a8; --blue-soft:#e8eefb; --violet:#6b3fa0; --violet-soft:#f1eafa;
     --green:#1f7a3f; --green-soft:#e6f4ea; --grey-soft:#eef0f3;
   }
+  html{font-size:clamp(14.5px, 0.45vw + 9px, 19px)}
   *{box-sizing:border-box}
-  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg);font-size:14px;line-height:1.45}
-  .banner{background:var(--amber-soft);color:#6b3d05;border-bottom:1px solid #f1dcb4;text-align:center;padding:7px 12px;font-size:13px;font-weight:600}
-  header{display:flex;align-items:center;gap:16px;padding:12px 24px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
-  header h1{font-size:17px;margin:0;font-weight:650}
-  header .sub{color:var(--muted);font-size:12.5px}
+  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg);font-size:1rem;line-height:1.45}
+  .banner{background:var(--amber-soft);color:#6b3d05;border-bottom:1px solid #f1dcb4;text-align:center;padding:0.5rem 0.8571rem;font-size:0.9286rem;font-weight:600}
+  header{display:flex;align-items:center;gap:1.1429rem;padding:0.8571rem 1.7143rem;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+  header h1{font-size:1.2143rem;margin:0;font-weight:650}
+  header .sub{color:var(--muted);font-size:0.8929rem}
   header .spacer{flex:1}
-  label.ctl{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:2px}
-  select,input[type=text],input[type=date],textarea{font:inherit;color:inherit;border:1px solid #cfd5de;border-radius:7px;padding:6px 9px;background:#fff}
+  label.ctl{font-size:0.8571rem;color:var(--muted);display:flex;flex-direction:column;gap:2px}
+  select,input[type=text],input[type=date],textarea{font:inherit;color:inherit;border:1px solid #cfd5de;border-radius:0.5rem;padding:0.4286rem 0.6429rem;background:#fff}
   select:focus,input:focus,textarea:focus{outline:2px solid #9fd3cd;border-color:var(--accent)}
-  .btn{font:inherit;font-size:13px;border:1px solid #cfd5de;background:#fff;border-radius:7px;padding:6px 12px;cursor:pointer;color:var(--ink);white-space:nowrap}
+  .btn{font:inherit;font-size:0.9286rem;border:1px solid #cfd5de;background:#fff;border-radius:0.5rem;padding:0.4286rem 0.8571rem;cursor:pointer;color:var(--ink);white-space:nowrap}
   .btn:hover{background:#f3f5f7}
   .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
   .btn.primary:hover{background:#0c5b58}
   .btn.warn{border-color:#e7c48a;color:var(--amber)}
   .btn.danger{border-color:#efb4ad;color:var(--red)}
   .btn.ok{border-color:#9fd0b0;color:var(--green)}
-  .btn.sm{padding:3px 9px;font-size:12px}
+  .btn.sm{padding:3px 0.6429rem;font-size:0.8571rem}
   .btn:disabled{opacity:.45;cursor:not-allowed}
-  .tabs{display:flex;gap:4px;padding:0 24px;background:var(--panel);border-bottom:1px solid var(--line)}
-  .tab{padding:10px 14px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;font-weight:550}
+  .tabs{display:flex;gap:0.2857rem;padding:0 1.7143rem;background:var(--panel);border-bottom:1px solid var(--line)}
+  .tab{padding:0.7143rem 1rem;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;font-weight:550}
   .tab.on{color:var(--accent);border-color:var(--accent)}
-  main{padding:20px 24px 28px;max-width:1500px;margin:0 auto}
-  .grid2{display:grid;grid-template-columns:minmax(360px,420px) 1fr;gap:20px;align-items:start}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
-  .card h2{font-size:15px;margin:0 0 12px;font-weight:650}
-  .card h3{font-size:13px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:650}
-  .muted{color:var(--muted)} .small{font-size:12.5px}
-  .field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
-  .field>span{font-size:12.5px;color:var(--muted);font-weight:550}
-  .checks label{display:flex;gap:8px;align-items:center;padding:3px 0;cursor:pointer}
-  .preview{background:var(--grey-soft);border-radius:8px;padding:10px 12px;margin:10px 0 12px;font-size:13px}
-  .pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+  main{padding:1.4286rem 1.7143rem 2rem;max-width:107.143rem;margin:0 auto}
+  .grid2{display:grid;grid-template-columns:minmax(25.7143rem,30rem) 1fr;gap:1.4286rem;align-items:start}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:0.7143rem;padding:1.1429rem 1.2857rem}
+  .card h2{font-size:1.0714rem;margin:0 0 0.8571rem;font-weight:650}
+  .card h3{font-size:0.9286rem;margin:1rem 0 0.4286rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:650}
+  .muted{color:var(--muted)} .small{font-size:0.8929rem}
+  .field{display:flex;flex-direction:column;gap:0.2857rem;margin-bottom:0.7143rem}
+  .field>span{font-size:0.8929rem;color:var(--muted);font-weight:550}
+  .checks label{display:flex;gap:0.5714rem;align-items:center;padding:3px 0;cursor:pointer}
+  .preview{background:var(--grey-soft);border-radius:0.5714rem;padding:0.7143rem 0.8571rem;margin:0.7143rem 0 0.8571rem;font-size:0.9286rem}
+  .pill{display:inline-block;padding:1px 0.5714rem;border-radius:71.3571rem;font-size:0.8214rem;font-weight:600;white-space:nowrap}
   .s-Submitted{background:var(--grey-soft);color:#3d4757}
   .s-Triage{background:var(--blue-soft);color:var(--blue)}
   .s-InReview{background:var(--accent-soft);color:var(--accent)}
@@ -64,79 +65,82 @@ DESIGN NOTE (10 lines)
   .s-Approved{background:var(--green-soft);color:var(--green)}
   .s-SubmittedtoVenue{background:#dff0e5;color:#155c2f}
   .s-EscalatedtoVP{background:var(--violet-soft);color:var(--violet)}
-  .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:5px;background:var(--grey-soft);color:#3d4757;margin:2px 3px 0 0}
+  .tag{display:inline-block;font-size:0.7857rem;padding:1px 0.4286rem;border-radius:0.3571rem;background:var(--grey-soft);color:#3d4757;margin:2px 3px 0 0}
   .tag.full{background:#fff1e0;color:#8a4b05}
   .tag.light{background:var(--green-soft);color:var(--green)}
   .tag.breach{background:var(--red-soft);color:var(--red);font-weight:650}
   .tag.half{background:var(--amber-soft);color:var(--amber)}
-  .sla{font-variant-numeric:tabular-nums;font-size:12px;font-weight:600}
+  .sla{font-variant-numeric:tabular-nums;font-size:0.8571rem;font-weight:600}
   .sla.breach{color:var(--red)} .sla.ok{color:var(--accent)} .sla.paused{color:var(--muted);font-weight:500}
-  .rv{display:inline-flex;align-items:center;gap:3px;font-size:11px;padding:1px 6px;border-radius:5px;margin:2px 3px 0 0;border:1px solid var(--line);background:#fff}
-  .rv i{width:7px;height:7px;border-radius:50%;display:inline-block;background:#b8c0cc}
+  .rv{display:inline-flex;align-items:center;gap:3px;font-size:0.7857rem;padding:1px 0.4286rem;border-radius:0.3571rem;margin:2px 3px 0 0;border:1px solid var(--line);background:#fff}
+  .rv i{width:0.5rem;height:0.5rem;border-radius:50%;display:inline-block;background:#b8c0cc}
   .rv.approved i{background:var(--green)} .rv.changes i{background:#d88a12} .rv.escalated i{background:var(--violet)}
-  .paper{border:1px solid var(--line);border-radius:9px;padding:11px 13px;margin-bottom:10px;background:#fff}
-  .paper .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+  .paper{border:1px solid var(--line);border-radius:0.6429rem;padding:0.7857rem 0.9286rem;margin-bottom:0.7143rem;background:#fff}
+  .paper .top{display:flex;justify-content:space-between;gap:0.7143rem;align-items:flex-start}
   .paper .title{font-weight:600}
-  .bar{height:7px;background:var(--grey-soft);border-radius:9px;overflow:hidden;margin:8px 0 4px}
-  .bar>div{height:100%;background:var(--accent);border-radius:9px;transition:width .4s}
-  .note{font-size:12.5px;background:var(--amber-soft);color:#6b3d05;border-radius:7px;padding:7px 9px;margin-top:8px}
+  .bar{height:0.5rem;background:var(--grey-soft);border-radius:0.6429rem;overflow:hidden;margin:0.5714rem 0 0.2857rem}
+  .bar>div{height:100%;background:var(--accent);border-radius:0.6429rem;transition:width .4s}
+  .note{font-size:0.8929rem;background:var(--amber-soft);color:#6b3d05;border-radius:0.5rem;padding:0.5rem 0.6429rem;margin-top:0.5714rem}
   .note.info{background:var(--blue-soft);color:#1e3f7a}
   .note.vio{background:var(--violet-soft);color:#4b2a73}
-  table{width:100%;border-collapse:collapse;font-size:13px}
-  th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line);padding:6px 8px}
-  td{border-bottom:1px solid #eef1f4;padding:7px 8px;vertical-align:top}
+  table{width:100%;border-collapse:collapse;font-size:0.9286rem}
+  th{text-align:left;font-weight:600;color:var(--muted);font-size:0.8571rem;border-bottom:1px solid var(--line);padding:0.4286rem 0.5714rem}
+  td{border-bottom:1px solid #eef1f4;padding:0.5rem 0.5714rem;vertical-align:top}
   tr.click{cursor:pointer} tr.click:hover td{background:#f8fafb}
   /* board */
-  .board{display:grid;grid-template-columns:repeat(7,minmax(170px,1fr));gap:10px;overflow-x:auto;padding-bottom:6px}
-  .col{background:#eceff3;border-radius:10px;padding:8px;min-height:260px}
+  .board{display:grid;grid-template-columns:repeat(7,minmax(10rem,1fr));gap:0.7143rem;overflow-x:auto;padding-bottom:0.4286rem}
+  .col{background:#eceff3;border-radius:0.7143rem;padding:0.5714rem;min-height:18.5714rem}
   .col.esc{background:#f1ecf8}
-  .col h4{margin:2px 4px 8px;font-size:12px;display:flex;justify-content:space-between;color:#3d4757}
-  .kc{background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px;margin-bottom:8px;cursor:pointer;font-size:12.5px}
-  .kc:hover{border-color:#a9cfca;box-shadow:0 1px 4px rgba(16,40,60,.07)}
+  .col h4{margin:2px 0.2857rem 0.5714rem;font-size:0.8571rem;display:flex;justify-content:space-between;color:#3d4757}
+  .kc{background:#fff;border:1px solid var(--line);border-radius:0.5714rem;padding:0.6429rem;margin-bottom:0.5714rem;cursor:pointer;font-size:0.8929rem}
+  .kc:hover{border-color:#a9cfca;box-shadow:0 1px 0.2857rem rgba(16,40,60,.07)}
   .kc.breached{border-left:3px solid var(--red)}
-  .kc .id{font-size:11px;color:var(--muted);font-weight:600}
-  .kc .t{font-weight:600;margin:2px 0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .kc .btn{margin-top:6px;width:100%}
-  .rules{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:14px;margin-bottom:16px}
-  .rule{font-size:12.5px}
-  .rule b{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+  .kc .id{font-size:0.7857rem;color:var(--muted);font-weight:600}
+  .kc .t{font-weight:600;margin:2px 0 0.2857rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .kc .btn{margin-top:0.4286rem;width:100%}
+  .rules{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:1rem;margin-bottom:1.1429rem}
+  .rule{font-size:0.8929rem}
+  .rule b{display:block;font-size:0.8571rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:0.2857rem}
   .arrow{color:var(--muted)}
   /* kpis */
-  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
-  .kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px}
-  .kpi .v{font-size:28px;font-weight:650;font-variant-numeric:tabular-nums}
-  .kpi .l{color:var(--muted);font-size:12.5px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:1.2857rem}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:0.7143rem;padding:1rem 1.1429rem}
+  .kpi .v{font-size:2rem;font-weight:650;font-variant-numeric:tabular-nums}
+  .kpi .l{color:var(--muted);font-size:0.8929rem}
   .kpi.alert .v{color:var(--red)} .kpi.vio .v{color:var(--violet)}
   /* drawer */
   .scrim{position:fixed;inset:0;background:rgba(20,28,40,.32);display:none;z-index:20}
-  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(720px,96vw);background:#fff;z-index:21;box-shadow:-8px 0 30px rgba(0,0,0,.12);transform:translateX(105%);transition:transform .22s ease;overflow-y:auto;padding:20px 24px 40px}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(51.4286rem,96vw);background:#fff;z-index:21;box-shadow:-0.5714rem 0 2.1429rem rgba(0,0,0,.12);transform:translateX(105%);transition:transform .22s ease;overflow-y:auto;padding:1.4286rem 1.7143rem 2.8571rem}
   .open .scrim{display:block} .open .drawer{transform:none}
-  .drawer h2{margin:0 0 4px;font-size:18px}
-  .kv{display:grid;grid-template-columns:130px 1fr;gap:4px 12px;font-size:13px;margin:10px 0}
+  .drawer h2{margin:0 0 0.2857rem;font-size:1.2857rem}
+  .kv{display:grid;grid-template-columns:9.2857rem 1fr;gap:0.2857rem 0.8571rem;font-size:0.9286rem;margin:0.7143rem 0}
   .kv>div:nth-child(odd){color:var(--muted)}
-  .route{display:flex;flex-direction:column;gap:5px;font-size:13px}
-  .route div{display:flex;gap:8px;align-items:center}
-  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-  .err{color:var(--red);font-size:12.5px;margin-top:6px}
+  .route{display:flex;flex-direction:column;gap:0.3571rem;font-size:0.9286rem}
+  .route div{display:flex;gap:0.5714rem;align-items:center}
+  .actions{display:flex;gap:0.5714rem;flex-wrap:wrap;margin-top:0.5714rem}
+  .err{color:var(--red);font-size:0.8929rem;margin-top:0.4286rem}
   /* partnerships */
-  .weights{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:6px}
-  .w label{font-size:12.5px;color:var(--muted);display:block;font-weight:550}
+  .weights{display:grid;grid-template-columns:repeat(5,1fr);gap:0.8571rem;margin-bottom:0.4286rem}
+  .w label{font-size:0.8929rem;color:var(--muted);display:block;font-weight:550}
   .w input[type=range]{width:100%;accent-color:var(--accent)}
   .w .val{font-weight:650;font-variant-numeric:tabular-nums}
-  .chart .row{display:grid;grid-template-columns:170px 1fr 52px;gap:10px;align-items:center;margin:7px 0;font-size:13px}
-  .chart .track{position:relative;height:22px;background:var(--grey-soft);border-radius:5px}
-  .chart .fill{height:100%;border-radius:5px;transition:width .35s}
+  .chart .row{display:grid;grid-template-columns:12.1429rem 1fr 3.7143rem;gap:0.7143rem;align-items:center;margin:0.5rem 0;font-size:0.9286rem}
+  .chart .track{position:relative;height:1.5714rem;background:var(--grey-soft);border-radius:0.3571rem}
+  .chart .fill{height:100%;border-radius:0.3571rem;transition:width .35s}
   .chart .base{position:absolute;top:-3px;bottom:-3px;width:2px;background:#1d2433;opacity:.55}
   .st-pursue{background:#2f8f86} .st-warm{background:#d39a2c} .st-next{background:#7d8aa0} .st-declined{background:#c9ced6}
-  .dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle}
-  .delta{font-size:11px;font-weight:650} .up{color:var(--green)} .down{color:var(--red)}
-  .stack{display:flex;height:26px;border-radius:6px;overflow:hidden;margin:8px 0}
-  .stack div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:600}
-  footer{border-top:1px solid var(--line);background:#fff;padding:12px 24px;font-size:12.5px;color:var(--muted);display:flex;gap:22px;flex-wrap:wrap;justify-content:center}
-  footer b{color:var(--ink)}
-  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(30px);opacity:0;background:#1d2433;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;transition:.25s;z-index:40;pointer-events:none}
+  .dot{display:inline-block;width:0.6429rem;height:0.6429rem;border-radius:2px;margin-right:0.3571rem;vertical-align:middle}
+  .delta{font-size:0.7857rem;font-weight:650} .up{color:var(--green)} .down{color:var(--red)}
+  .stack{display:flex;height:1.8571rem;border-radius:0.4286rem;overflow:hidden;margin:0.5714rem 0}
+  .stack div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:0.8571rem;font-weight:600}
+  .examples{margin-top:1rem;padding-top:0.9rem;border-top:1px solid var(--line)}
+  .chip{font:inherit;font-size:0.85rem;border:1px solid #cfd5de;background:#fff;border-radius:999px;padding:0.3rem 0.8rem;margin:0 0.35rem 0.45rem 0;cursor:pointer;color:var(--ink)}
+  .chip:hover{border-color:var(--accent);color:var(--accent)}
+  .chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+  input[type=checkbox]{width:1.05rem;height:1.05rem;accent-color:var(--accent);margin:0}
+  .toast{position:fixed;bottom:1.5714rem;left:50%;transform:translateX(-50%) translateY(2.1429rem);opacity:0;background:#1d2433;color:#fff;padding:0.6429rem 1.1429rem;border-radius:0.5714rem;font-size:0.9286rem;transition:.25s;z-index:40;pointer-events:none}
   .toast.on{opacity:1;transform:translateX(-50%)}
-  .empty{color:var(--muted);font-size:12.5px;text-align:center;padding:16px 4px}
+  .empty{color:var(--muted);font-size:0.8929rem;text-align:center;padding:1.1429rem 0.2857rem}
   @media (max-width:1100px){.grid2{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.rules{grid-template-columns:1fr 1fr}}
 </style>
 </head>
@@ -167,12 +171,6 @@ DESIGN NOTE (10 lines)
 </header>
 <nav class="tabs" id="tabs" style="display:none"></nav>
 <main id="main"></main>
-<footer>
-  <span><b>How it maps to Jira / Confluence:</b></span>
-  <span>Papers = Jira <b>PUB</b> issues (status = workflow, audit = issue history)</span>
-  <span>Partners = Jira <b>PART</b> issues</span>
-  <span>Review policy &amp; scoring rubric = <b>Confluence</b> pages</span>
-</footer>
 <div id="ov"><div class="scrim" onclick="closeDrawer()"></div><aside class="drawer" id="drawer"></aside></div>
 <div class="toast" id="toast"></div>
 
@@ -273,9 +271,9 @@ function seed(){
   p = makePaper({id:'PUB-104', title:'Methane plume detection benchmark', venue:'CVPR EarthVision 2027 workshop',
     deadline: now+45*DAY, author:'A. Sharma', coauthors:'J. Alvarez (Stanford)', triggers:{payload:false,specs:false,partner:false,external:true},
     status:'Triage', createdAt: now-0.8*DAY,
-    triageNote:'Author ticked no triggers. Co-author is at Stanford, so I added "Non-Pixxel co-author" → Legal / IP joins the panel.'}, now);
+    triageNote:'Author ticked no triggers. Co-author is at Stanford → programme owner added "Non-Pixxel co-author", so Legal / IP joins the panel.'}, now);
   A(p, now-0.8*DAY, 'A. Sharma', 'Registered (2-min form)', {note:'Author declared no triggers'});
-  A(p, now-0.3*DAY, 'Programme owner', 'Triage: added trigger "Non-Pixxel co-author"', {note:'Authors don\'t self-declare; I check'});
+  A(p, now-0.3*DAY, 'Programme owner', 'Triage: added trigger "Non-Pixxel co-author"', {note:'Triggers are checked at triage, not only self-declared'});
   papers.push(p);
 
   // 5. "Friday deadline" 48-hour case: accepted paper, camera-ready due Friday
@@ -310,7 +308,7 @@ function seed(){
           ui:{role:'scientist', revRole:'eng', tab:'main'}};
 }
 
-/* ---------- partners (your scores: prep book table) ---------- */
+/* ---------- partners ---------- */
 const PARTNERS = [
   {key:'PART-1', name:'IIT Bombay', fit:9, fit2:10, value:8, effort:9, speed:7, mom:8, stage:'pursue', decision:'Pursue', note:'Joint papers + talent at low effort; propose a scoped first project with a date'},
   {key:'PART-2', name:'AgriTech', fit:7, fit2:6, value:9, effort:6, speed:10, mom:8, stage:'pursue', decision:'Pursue: time-boxed pilot', note:'Co-led with commercial; close if no decision in 6 weeks'},
@@ -470,7 +468,7 @@ function viewScientist(){
       <label class="field"><span>Venue</span><input type="text" name="venue" required placeholder="e.g. IGARSS 2027"></label>
       <label class="field"><span>Venue deadline</span><input type="date" name="deadline" required></label>
       <label class="field"><span>Co-authors</span><input type="text" name="coauthors" placeholder="Name (affiliation), …"></label>
-      <div class="field"><span>Does the paper include… (I'll double-check at triage)</span>
+      <div class="field"><span>Does the paper include…</span>
         <div class="checks">
           <label><input type="checkbox" name="payload"> Payload performance data</label>
           <label><input type="checkbox" name="specs"> Unreleased specifications</label>
@@ -478,9 +476,10 @@ function viewScientist(){
           <label><input type="checkbox" name="external"> A non-Pixxel co-author</label>
         </div></div>
       <div class="preview" id="preview"></div>
-      <div style="display:flex;gap:8px"><button class="btn primary" type="submit">Register paper</button>
-        <button class="btn" type="button" onclick="fillExample()">Fill demo example</button></div>
+      <button class="btn primary" type="submit">Register paper</button>
     </form>
+    <div class="examples"><div class="muted small" style="font-weight:600;margin-bottom:0.35rem">Fill demo example</div>
+      ${EXAMPLES.map((e,i) => `<button class="chip" type="button" data-ex="${i}" onclick="fillExample(${i})">${e.label}</button>`).join('')}</div>
   </div>
   <div class="card">
     <h2>My papers</h2>
@@ -492,25 +491,38 @@ function viewScientist(){
       ${p.status==='Changes Requested' ? `<div class="note"><b>Changes requested:</b> ${p.required.filter(r=>p.reviews[r].status==='changes').map(r=>REV[r]+': '+esc(p.reviews[r].comment)).join('<br>')}
         <div class="actions"><button class="btn sm primary" onclick="resubmit('${p.id}')">Upload revised version (v${p.version+1})</button></div></div>`:''}
       ${p.status==='Escalated to VP' ? `<div class="note vio">With the VP to decide how (redact, delay or extend). Review still happens.</div>`:''}
-      ${p.clearanceId ? `<div class="small muted" style="margin-top:6px">Cleared file: <b>${p.versions.find(v=>v.stamp===p.clearanceId).file}</b> · ${p.clearanceId}</div>`:''}
+      ${p.clearanceId ? `<div class="small muted" style="margin-top:0.4286rem">Cleared file: <b>${p.versions.find(v=>v.stamp===p.clearanceId).file}</b> · ${p.clearanceId}</div>`:''}
       <div class="actions"><button class="btn sm" onclick="openDrawer('${p.id}')">Details &amp; history</button></div>
     </div>`).join('') : '<div class="empty">No papers yet.</div>'}
   </div></div>`;
 }
-function fillExample(){ const f = document.getElementById('sf');
-  f.title.value = 'Leaf nitrogen retrieval with partner field spectra'; f.venue.value = 'IGARSS 2027';
-  const d = new Date(Date.now()+30*DAY); while(d.getDay()===0||d.getDay()===6) d.setDate(d.getDate()+1);
+const EXAMPLES = [
+  {label:'No triggers (light path)', title:'Crop-type classification on public sample imagery', venue:'IGARSS 2027', days:30, co:'S. Joshi (Pixxel)', t:{}},
+  {label:'Payload performance', title:'Radiometric stability of the VNIR channel over 12 months', venue:'SPIE Remote Sensing 2027', days:40, co:'A. Sharma (Pixxel)', t:{payload:true}},
+  {label:'Unreleased specs', title:'Band selection for a next-generation SWIR imager', venue:'IEEE WHISPERS 2027', days:35, co:'K. Desai (Pixxel)', t:{specs:true}},
+  {label:'Partner data', title:'Leaf nitrogen retrieval with partner field spectra', venue:'IGARSS 2027', days:30, co:'S. Joshi (Pixxel)', t:{partner:true}},
+  {label:'Non-Pixxel co-author', title:'Urban heat mapping with university collaborators', venue:'ISPRS Congress 2027', days:45, co:'L. Moreau (partner university)', t:{external:true}},
+  {label:'Deadline in 4 days (48 h)', title:'Wetland extent change: camera-ready version', venue:'Accepted workshop paper', days:4, co:'R. Ortiz (partner university)', t:{external:true}},
+  {label:'All triggers', title:'Methane retrieval at partner sites with an external team', venue:'EGU General Assembly 2027', days:20, co:'R. Ortiz (partner university)', t:{payload:true,specs:true,partner:true,external:true}},
+];
+function fillExample(i){ const f = document.getElementById('sf'), e = EXAMPLES[i];
+  f.title.value = e.title; f.venue.value = e.venue; f.coauthors.value = e.co;
+  const d = new Date(Date.now()+e.days*DAY);
+  if(e.days < 7){ while(d.getDay()===0||d.getDay()===6) d.setDate(d.getDate()-1); }
+  else { while(d.getDay()===0||d.getDay()===6) d.setDate(d.getDate()+1); }
   f.deadline.value = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-  f.coauthors.value = 'S. Joshi (Pixxel)'; f.partner.checked = true; updatePreview(); }
+  Object.keys(TRIG).forEach(k => f[k].checked = !!e.t[k]);
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', +c.dataset.ex === i));
+  updatePreview(); }
 function updatePreview(){ const f = document.getElementById('sf'), el = document.getElementById('preview'); if(!f||!el) return;
   const t = {payload:f.payload.checked, specs:f.specs.checked, partner:f.partner.checked, external:f.external.checked};
   const r = routeFor(t);
   let sla = 'Pick a deadline to see the SLA.';
   if(f.deadline.value){ const dl = new Date(f.deadline.value+'T17:00').getTime(), s = slaFor(dl, Date.now());
     sla = `Deadline in ${Math.max(0,Math.ceil((dl-Date.now())/DAY))} days → <b>${s.type}</b> SLA`; }
-  el.innerHTML = `<div style="margin-bottom:4px"><b>Routing preview:</b> ${pathTag({triggers:t})}</div>
+  el.innerHTML = `<div style="margin-bottom:0.2857rem"><b>Routing preview:</b> ${pathTag({triggers:t})}</div>
     ${r.map(x => `<div class="small">${esc(x.why)} <span class="arrow">→</span> <b>${REV[x.rev]}</b></div>`).join('')}
-    <div class="small" style="margin-top:4px">${sla}</div>`; }
+    <div class="small" style="margin-top:0.2857rem">${sla}</div>`; }
 
 /* ---------- Reviewer ---------- */
 function viewReviewer(){
@@ -518,7 +530,7 @@ function viewReviewer(){
   const queue = state.papers.filter(p => p.status==='In Review' && p.required.includes(me) && p.reviews[me].status==='pending')
     .sort((a,b) => a.slaDue - b.slaDue);
   const done = state.papers.filter(p => p.reviews[me] && p.reviews[me].status!=='pending');
-  return `<div class="card" style="margin-bottom:18px">
+  return `<div class="card" style="margin-bottom:1.2857rem">
     <h2>Assigned to me · ${REV[me]} <span class="muted small" style="font-weight:400">(${queue.length} waiting, most urgent first)</span></h2>
     ${queue.length ? `<table><tr><th>Paper</th><th>Venue deadline</th><th>Why you</th><th>SLA</th><th>Time left</th><th></th></tr>
       ${queue.map(p => { const why = routeFor(p.triggers).find(x=>x.rev===me).why; return `<tr class="click" onclick="openDrawer('${p.id}')">
@@ -550,21 +562,21 @@ function viewPO(){
     <div class="rule"><b>Right now</b>
       <span class="tag ${breached.length?'breach':''}">${breached.length} SLA breach${breached.length===1?'':'es'}</span>
       <span class="tag" style="background:var(--violet-soft);color:var(--violet)">${esc_.length} with VP</span><br>
-      <span class="small muted">I coordinate; I don't clear risk.</span></div>
+      <span class="small muted">Programme owner coordinates; reviewers clear risk.</span></div>
   </div>
   <div class="board">${STATUSES.map(s => { const ps = state.papers.filter(p=>p.status===s);
     return `<div class="col ${s==='Escalated to VP'?'esc':''}"><h4><span>${s}</span><span>${ps.length}</span></h4>
       ${ps.map(p => `<div class="kc ${isBreached(p)?'breached':''}" onclick="openDrawer('${p.id}')">
         <div class="id">${p.id} · v${p.version}</div><div class="t">${esc(p.title)}</div>
-        <div class="muted" style="font-size:11.5px">${esc(p.venue)}<br>Deadline ${fmtDay(p.deadline)}</div>
+        <div class="muted" style="font-size:0.8214rem">${esc(p.venue)}<br>Deadline ${fmtDay(p.deadline)}</div>
         <div>${pathTag(p)}${isBreached(p)?'<span class="tag breach">SLA BREACH</span>':''}${pastHalf(p)&&!isBreached(p)?'<span class="tag half">½ SLA</span>':''}</div>
         <div>${revChips(p)}</div><div style="margin-top:3px">${slaHtml(p)}</div>
-        ${p.triageNote && s==='Triage' ? `<div class="note info" style="font-size:11.5px">${esc(p.triageNote)}</div>`:''}
+        ${p.triageNote && s==='Triage' ? `<div class="note info" style="font-size:0.8214rem">${esc(p.triageNote)}</div>`:''}
         ${s==='Submitted' ? `<button class="btn sm" onclick="event.stopPropagation();triage('${p.id}')">Start triage</button>`:''}
         ${s==='Triage' ? `<button class="btn sm primary" onclick="event.stopPropagation();route('${p.id}')">Route to panel</button>`:''}
         ${s==='Approved' ? `<button class="btn sm primary" onclick="event.stopPropagation();submitToVenue('${p.id}',${p.versions.find(v=>v.stamp===p.clearanceId).v})">Submit ${p.clearanceId}</button>`:''}
       </div>`).join('') || '<div class="empty">—</div>'}</div>`; }).join('')}</div>
-  <p class="muted small" style="margin-top:10px">Click any card for routing reasons, versions and the full audit trail.</p>`;
+  <p class="muted small" style="margin-top:0.7143rem">Click any card for routing reasons, versions and the full audit trail.</p>`;
 }
 
 /* ---------- VP ---------- */
@@ -584,11 +596,11 @@ function viewVP(){
   </div>
   <div class="grid2" style="grid-template-columns:1.4fr 1fr">
     <div class="card"><h2>Escalations awaiting decision</h2>
-      <p class="muted small" style="margin-top:-6px">You decide <i>how</i> (redact, delay or extend), never <i>whether</i>. Each option sends it back to review.</p>
+      <p class="muted small" style="margin-top:-0.4286rem">You decide <i>how</i> (redact, delay or extend), never <i>whether</i>. Each option sends it back to review.</p>
       ${escs.length ? escs.map(p => `<div class="paper">
         <div class="top"><div><div class="title">${esc(p.title)}</div><div class="muted small">${p.id} · ${esc(p.venue)} · deadline ${fmtDay(p.deadline)}</div></div>${pill(p.status)}</div>
         <div class="note vio"><b>${REV[p.escalation.by]}:</b> ${esc(p.escalation.reason)}</div>
-        <input type="text" id="vpn-${p.id}" placeholder="Optional note for the record" style="width:100%;margin-top:8px">
+        <input type="text" id="vpn-${p.id}" placeholder="Optional note for the record" style="width:100%;margin-top:0.5714rem">
         <div class="actions">
           <button class="btn" onclick="vpDecide('${p.id}','redact')">Redact</button>
           <button class="btn" onclick="vpDecide('${p.id}','delay')">Delay to next venue</button>
@@ -596,7 +608,7 @@ function viewVP(){
           <button class="btn sm" onclick="openDrawer('${p.id}')">Details</button></div>
       </div>`).join('') : '<div class="empty">No escalations. Nothing needs you this week.</div>'}
       <h3>Breached SLAs</h3>
-      ${breached.length ? breached.map(p => `<div class="small" style="padding:4px 0;cursor:pointer" onclick="openDrawer('${p.id}')">
+      ${breached.length ? breached.map(p => `<div class="small" style="padding:0.2857rem 0;cursor:pointer" onclick="openDrawer('${p.id}')">
         <span class="tag breach">BREACH</span> <b>${p.id}</b> ${esc(p.title)}. Waiting on ${p.required.filter(r=>p.reviews[r].status==='pending').map(r=>REV[r]).join(', ')} · ${slaHtml(p)}</div>`).join('') : '<div class="small muted">None.</div>'}
     </div>
     <div class="card"><h2>Partnerships by stage</h2>
@@ -619,15 +631,15 @@ function preset(w){ state.weights = {...w}; save(); render(); }
 function setV2(v){ state.v2fit = v; save(); renderPartnersBody(); }
 function viewPartners(){
   const w = state.weights;
-  return `<div class="card" style="margin-bottom:18px">
+  return `<div class="card" style="margin-bottom:1.2857rem">
     <h2>Scoring weights <span class="muted small" style="font-weight:400">· drag to re-weight; ranking recalculates live</span></h2>
     <div class="weights">${CRIT.map(([k,l]) => `<div class="w"><label>${l}: <span class="val" id="wv-${k}">${w[k]}</span>%</label>
       <input type="range" min="0" max="50" step="5" value="${w[k]}" oninput="setW('${k}',this.value)"></div>`).join('')}</div>
     <div class="actions" style="align-items:center">
-      <button class="btn sm" onclick="preset(DEFAULT_W)">My weights 25/25/20/15/15</button>
+      <button class="btn sm" onclick="preset(DEFAULT_W)">Default 25/25/20/15/15</button>
       <button class="btn sm" onclick="preset({fit:20,value:20,effort:20,speed:20,mom:20})">Equal</button>
       <button class="btn sm" onclick="preset({fit:30,value:35,effort:15,speed:10,mom:10})">Value-heavy 30/35/15/10/10</button>
-      <label class="small" style="display:flex;gap:6px;align-items:center;margin-left:8px"><input type="checkbox" ${state.v2fit?'checked':''} onchange="setV2(this.checked)"> v2 check: fit = brief's 1–5 doubled</label>
+      <label class="small" style="display:flex;gap:0.4286rem;align-items:center;margin-left:0.5714rem"><input type="checkbox" ${state.v2fit?'checked':''} onchange="setV2(this.checked)"> Alternative fit scale (1–5 × 2)</label>
       <span class="small muted" id="wsum"></span>
     </div>
   </div>
@@ -651,14 +663,14 @@ function renderPartnersBody(){
       <td><b>${x.s.toFixed(2)}</b>${ties.has(x.name)?'<div class="small muted">tie-break</div>':''}</td>
       <td class="small"><span class="dot st-${x.stage}"></span>${x.decision}<div class="muted">${x.note}</div></td></tr>`; }).join('')}
     </table>
-    <p class="small muted">Tie-break: lower effort (higher effort score), then fit, then momentum. Scores are my judgements from the brief; within ~0.5 is effectively a tie. Decisions are judgement and don't move with the weights.</p>
+    <p class="small muted">Tie-break: lower effort (higher effort score), then fit, then momentum. Within ~0.5 is effectively a tie. Decisions are set by the programme and don't move with the weights.</p>
   </div>
   <div class="card chart"><h2>Weighted score /10</h2>
     ${r.map(x => `<div class="row"><div>${x.name}</div>
-      <div class="track"><div class="fill st-${x.stage}" style="width:${x.s*10}%"></div>${changed?`<div class="base" title="My default: ${baseScore[x.name].toFixed(2)}" style="left:${baseScore[x.name]*10}%"></div>`:''}</div>
+      <div class="track"><div class="fill st-${x.stage}" style="width:${x.s*10}%"></div>${changed?`<div class="base" title="Default weights: ${baseScore[x.name].toFixed(2)}" style="left:${baseScore[x.name]*10}%"></div>`:''}</div>
       <div><b>${x.s.toFixed(2)}</b></div></div>`).join('')}
-    <div class="small muted" style="margin-top:10px">${Object.keys(STAGES).map(k=>`<span class="dot st-${k}"></span>${STAGES[k]}`).join(' &nbsp; ')}${changed?' &nbsp; <span style="display:inline-block;width:2px;height:10px;background:#1d2433;opacity:.55;vertical-align:middle"></span> my default score':''}</div>
-    <div class="note info" style="margin-top:12px">Capacity, not time, is the constraint, so effort (20%) outweighs speed (15%). Three active slots ≈ 10 h/week (assumption to confirm in week one).</div>
+    <div class="small muted" style="margin-top:0.7143rem">${Object.keys(STAGES).map(k=>`<span class="dot st-${k}"></span>${STAGES[k]}`).join(' &nbsp; ')}${changed?' &nbsp; <span style="display:inline-block;width:2px;height:0.7143rem;background:#1d2433;opacity:.55;vertical-align:middle"></span> default weights':''}</div>
+    <div class="note info" style="margin-top:0.8571rem">Capacity, not time, is the constraint, so effort (20%) outweighs speed (15%). Three active slots ≈ 10 h/week (estimate).</div>
   </div>`;
 }
 const _render = render;
@@ -675,8 +687,8 @@ function refreshDrawer(){
   const canReview = role==='reviewer' && p.status==='In Review' && p.required.includes(me) && p.reviews[me].status==='pending';
   const stamped = p.versions.find(v => v.stamp === p.clearanceId);
   document.getElementById('drawer').innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
-      <div><div class="muted small">${p.id} · Jira PUB issue</div><h2>${esc(p.title)}</h2></div>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.7143rem">
+      <div><div class="muted small">${p.id}</div><h2>${esc(p.title)}</h2></div>
       <button class="btn sm" onclick="closeDrawer()">Close ✕</button></div>
     <div>${pill(p.status)} ${pathTag(p)} ${isBreached(p)?'<span class="tag breach">SLA BREACH</span>':''} ${slaHtml(p)}</div>
     <div class="kv">
@@ -690,7 +702,7 @@ function refreshDrawer(){
     <h3>Triggers ${canTriage?'<span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· you can correct these at triage</span>':''}</h3>
     <div class="checks small">${Object.keys(TRIG).map(k => `<label><input type="checkbox" ${p.triggers[k]?'checked':''} ${canTriage?'':'disabled'} onchange="setTrigger('${p.id}','${k}',this.checked)"> ${TRIG[k]}</label>`).join('')}</div>
     <h3>Routing (auto)</h3>
-    <div class="route">${routeFor(p.triggers).map(x => { const rv = p.reviews[x.rev]; return `<div><span class="small" style="min-width:230px">${esc(x.why)}</span><span class="arrow">→</span>
+    <div class="route">${routeFor(p.triggers).map(x => { const rv = p.reviews[x.rev]; return `<div><span class="small" style="min-width:16.4286rem">${esc(x.why)}</span><span class="arrow">→</span>
       <span class="rv ${rv.status}"><i></i>${REV[x.rev]}</span><span class="small muted">${rv.status}${rv.comment?': “'+esc(rv.comment)+'”':''}</span></div>`; }).join('')}</div>
     ${canTriage ? `<div class="actions">${p.status==='Submitted'?`<button class="btn" onclick="triage('${p.id}')">Start triage</button>`:''}
       <button class="btn primary" onclick="route('${p.id}')">Route to panel &amp; start SLA</button></div>`:''}
@@ -710,7 +722,7 @@ function refreshDrawer(){
       <div class="actions" style="align-items:center"><select id="venueV">${p.versions.map(v=>`<option value="${v.v}" ${stamped&&v.v===stamped.v?'selected':''}>${v.file}${v.stamp?' ✓ '+v.stamp:''}</option>`).join('')}</select>
       <button class="btn primary" onclick="submitToVenue('${p.id}', document.getElementById('venueV').value)">Submit to venue</button></div>
       <div class="err" id="venueErr"></div>`:''}
-    ${p.venueAt ? `<div class="note info" style="margin-top:10px">Submitted to venue ${fmtDate(p.venueAt)} with <b>${stamped?stamped.file:''}</b> (${p.clearanceId}).</div>`:''}
+    ${p.venueAt ? `<div class="note info" style="margin-top:0.7143rem">Submitted to venue ${fmtDate(p.venueAt)} with <b>${stamped?stamped.file:''}</b> (${p.clearanceId}).</div>`:''}
     <h3>Audit trail</h3>
     <table><tr><th>Date</th><th>Ver.</th><th>Who</th><th>Decision / action</th><th>Approver</th><th>Note</th></tr>
       ${p.audit.slice().reverse().map(a => `<tr><td class="small" style="white-space:nowrap">${fmtDate(a.ts)}</td><td>v${a.v}</td><td class="small">${esc(a.who)}</td>

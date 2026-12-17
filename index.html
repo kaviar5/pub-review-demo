@@ -137,6 +137,24 @@ DESIGN NOTE (10 lines)
   .chip:hover{border-color:var(--accent);color:var(--accent)}
   .chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
   input[type=checkbox]{width:1.05rem;height:1.05rem;accent-color:var(--accent);margin:0}
+  .vphead{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;margin-bottom:0.9rem;flex-wrap:wrap}
+  .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:0.9rem;margin-bottom:1.2rem}
+  .metric{background:#fff;border:1px solid var(--line);border-top:4px solid #b8c0cc;border-radius:0.7rem;padding:0.85rem 1rem}
+  .metric.rag-g{border-top-color:var(--green)} .metric.rag-a{border-top-color:#d88a12} .metric.rag-r{border-top-color:var(--red)}
+  .mhead{display:flex;align-items:center;gap:0.5rem}
+  .mnum{width:1.4rem;height:1.4rem;border-radius:50%;background:var(--grey-soft);display:inline-flex;align-items:center;justify-content:center;font-size:0.78rem;font-weight:700;color:#3d4757}
+  .rag{margin-left:auto;font-size:0.75rem;font-weight:700;padding:0.1rem 0.5rem;border-radius:999px}
+  .rag-g .rag{background:var(--green-soft);color:var(--green)} .rag-a .rag{background:var(--amber-soft);color:var(--amber)} .rag-r .rag{background:var(--red-soft);color:var(--red)}
+  .mq{color:var(--muted);font-size:0.85rem;margin:0.2rem 0 0.35rem}
+  .mv{font-size:1.9rem;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.15}
+  .msub{font-size:0.85rem;font-weight:500;color:var(--muted)}
+  .mt{font-size:0.8rem;color:var(--ink);margin-top:0.35rem;padding-top:0.35rem;border-top:1px dashed var(--line)}
+  .md{font-size:0.8rem;color:#3d4757;margin-top:0.35rem}
+  .lrow{display:grid;grid-template-columns:5.5rem 1fr 2.6rem;gap:0.4rem;align-items:center;margin:0.15rem 0}
+  .ltrack{position:relative;height:0.55rem;background:var(--grey-soft);border-radius:9px}
+  .lfill{height:100%;background:var(--accent);border-radius:9px} .lfill.over{background:var(--red)}
+  .lcap{position:absolute;left:66.7%;top:-3px;bottom:-3px;width:2px;background:#1d2433;opacity:.5}
+  @media (max-width:1100px){.metrics{grid-template-columns:repeat(2,1fr)}}
   .toast{position:fixed;bottom:1.5714rem;left:50%;transform:translateX(-50%) translateY(2.1429rem);opacity:0;background:#1d2433;color:#fff;padding:0.6429rem 1.1429rem;border-radius:0.5714rem;font-size:0.9286rem;transition:.25s;z-index:40;pointer-events:none}
   .toast.on{opacity:1;transform:translateX(-50%)}
   .empty{color:var(--muted);font-size:0.8929rem;text-align:center;padding:1.1429rem 0.2857rem}
@@ -308,12 +326,12 @@ function seed(){
 
 /* ---------- partners ---------- */
 const PARTNERS = [
-  {key:'PART-1', name:'IIT Bombay', fit:9, fit2:10, value:8, effort:9, speed:7, mom:8, stage:'pursue', decision:'Pursue', note:'Joint papers + talent at low effort; propose a scoped first project with a date'},
-  {key:'PART-2', name:'AgriTech', fit:7, fit2:6, value:9, effort:6, speed:10, mom:8, stage:'pursue', decision:'Pursue: time-boxed pilot', note:'Co-led with commercial; close if no decision in 6 weeks'},
-  {key:'PART-3', name:'Stanford', fit:8, fit2:8, value:8, effort:6, speed:6, mom:4, stage:'pursue', decision:'Pursue: two attempts', note:'Two dated asks, the second through a Pixxel scientist; else NSRI takes the slot'},
-  {key:'PART-4', name:'NSRI', fit:9, fit2:10, value:9, effort:2, speed:3, mom:5, stage:'warm', decision:'Keep warm', note:'One capped Legal scoping call (6–9 month lead time)'},
-  {key:'PART-5', name:'European consortium', fit:8, fit2:8, value:9, effort:2, speed:4, mom:5, stage:'next', decision:'Next quarter', note:'Request the draft MoU now for a Legal read'},
-  {key:'PART-6', name:'Tier-2 university', fit:2, fit2:4, value:3, effort:9, speed:9, mom:8, stage:'declined', decision:'Declined politely', note:'Offer public sample data + a guest talk; revisit in 2 quarters'},
+  {key:'PART-1', name:'IIT Bombay', next:'Send scoped first-project proposal', nextIn:5, lastContact:6,  fit:9, fit2:10, value:8, effort:9, speed:7, mom:8, stage:'pursue', decision:'Pursue', note:'Joint papers + talent at low effort; propose a scoped first project with a date'},
+  {key:'PART-2', name:'AgriTech', next:'Pilot go/no-go (6-week kill date)', nextIn:12, lastContact:3,  fit:7, fit2:6, value:9, effort:6, speed:10, mom:8, stage:'pursue', decision:'Pursue: time-boxed pilot', note:'Co-led with commercial; close if no decision in 6 weeks'},
+  {key:'PART-3', name:'Stanford', next:'Second ask, via a Pixxel scientist', nextIn:9, lastContact:11,  fit:8, fit2:8, value:8, effort:6, speed:6, mom:4, stage:'pursue', decision:'Pursue: two attempts', note:'Two dated asks, the second through a Pixxel scientist; else NSRI takes the slot'},
+  {key:'PART-4', name:'NSRI', next:'Legal scoping call', nextIn:20, lastContact:14,  fit:9, fit2:10, value:9, effort:2, speed:3, mom:5, stage:'warm', decision:'Keep warm', note:'One capped Legal scoping call (6–9 month lead time)'},
+  {key:'PART-5', name:'European consortium', next:'Legal read of draft MoU', nextIn:25, lastContact:18,  fit:8, fit2:8, value:9, effort:2, speed:4, mom:5, stage:'next', decision:'Next quarter', note:'Request the draft MoU now for a Legal read'},
+  {key:'PART-6', name:'Tier-2 university', next:'Revisit in 2 quarters', nextIn:180, lastContact:40,  fit:2, fit2:4, value:3, effort:9, speed:9, mom:8, stage:'declined', decision:'Declined politely', note:'Offer public sample data + a guest talk; revisit in 2 quarters'},
 ];
 const STAGES = {pursue:'Pursue', warm:'Keep warm', next:'Next quarter', declined:'Declined politely'};
 const CRIT = [['fit','Fit'],['value','Value'],['effort','Effort (10 = light)'],['speed','Speed'],['mom','Momentum']];
@@ -577,23 +595,82 @@ function viewPO(){
   <p class="muted small" style="margin-top:0.7143rem">Click any card for routing reasons, versions and the full audit trail.</p>`;
 }
 
-/* ---------- VP ---------- */
+/* ---------- VP: monthly update (six metrics) ---------- */
+// Synthetic: papers cleared earlier this month. days = routed → cleared; onTime = within SLA; lead = registered 10+ working days before the venue deadline.
+const MONTH_HISTORY = [
+  {days:2.4,onTime:true,lead:true},{days:3.6,onTime:true,lead:true},{days:1.1,onTime:true,lead:false},{days:4.3,onTime:true,lead:true},
+  {days:2.9,onTime:true,lead:true},{days:6.8,onTime:false,lead:false},{days:1.8,onTime:true,lead:true},{days:3.1,onTime:true,lead:true},
+  {days:0.9,onTime:true,lead:false},{days:2.2,onTime:true,lead:true}];
+const SCAN = {date:'1 Dec 2026', checked:'14 conference programmes + arXiv (Pixxel affiliation)', found:0};
+const REVIEW_HOURS = {eng:0.75, legal:0.5, sci:0.5}; // estimated effort per review
+const OUTCOMES_EARLIER = []; // nothing else delivered yet this quarter
+function workingDaysBetween(a, b){ let n = 0; const d = new Date(a); d.setHours(0,0,0,0); const end = new Date(b); end.setHours(0,0,0,0);
+  while(d < end){ d.setDate(d.getDate()+1); const w = d.getDay(); if(w!==0 && w!==6) n++; } return n; }
+const median = a => { const s = a.slice().sort((x,y)=>x-y), m = Math.floor(s.length/2); return s.length ? (s.length%2 ? s[m] : (s[m-1]+s[m])/2) : 0; };
+
+function metrics(){
+  const now = Date.now(), ps = state.papers;
+  // 1. On-time review
+  const closed = ps.filter(p => p.approvedAt && p.slaStart);
+  const lateOpen = ps.filter(isBreached);
+  const onTimeN = MONTH_HISTORY.filter(h=>h.onTime).length + closed.filter(p => p.approvedAt <= p.slaDue).length;
+  const totalN = MONTH_HISTORY.length + closed.length + lateOpen.length;
+  const onTime = onTimeN/totalN*100;
+  const med = median(MONTH_HISTORY.map(h=>h.days).concat(closed.map(p => (p.approvedAt-p.slaStart)/DAY)));
+  // 2. Lead time
+  const leadOk = MONTH_HISTORY.filter(h=>h.lead).length + ps.filter(p => workingDaysBetween(p.createdAt, p.deadline) >= 10).length;
+  const leadN = MONTH_HISTORY.length + ps.length;
+  const lead = leadOk/leadN*100;
+  const shortLead = ps.filter(p => workingDaysBetween(p.createdAt, p.deadline) < 10 && !['Submitted to Venue'].includes(p.status));
+  // 3. Uncleared releases (by design the app can't submit without a clearance ID; the scan looks outside the tracker)
+  const uncleared = SCAN.found + ps.filter(p => p.status==='Submitted to Venue' && !p.clearanceId).length;
+  // 4. Reviewer load: reviews done in the last 7 days + reviews waiting now, × estimated hours
+  const load = {}; Object.keys(REV).forEach(r => {
+    const n = ps.filter(p => p.reviews[r] && ((p.reviews[r].status==='pending' && p.status==='In Review') || (p.reviews[r].at && now - p.reviews[r].at < 7*DAY))).length;
+    load[r] = {n, h:n*REVIEW_HOURS[r]}; });
+  // 5. Pipeline health (partnerships)
+  const active = PARTNERS.filter(x => x.stage==='pursue');
+  const dated = active.filter(x => x.nextIn != null).length;
+  const stalled = PARTNERS.filter(x => x.stage!=='declined' && x.lastContact > 30);
+  // 6. Outcomes this quarter
+  const outcomes = OUTCOMES_EARLIER.concat(ps.filter(p => p.status==='Submitted to Venue').map(p => ({what:'Paper submitted: '+p.title, at:p.venueAt})));
+  return {onTime, med, totalN, onTimeN, lateOpen, lead, leadOk, leadN, shortLead, uncleared, load, active, dated, stalled, outcomes};
+}
+const RAG = {g:['Healthy','rag-g'], a:['Watch','rag-a'], r:['Off track','rag-r']};
+function metricCard(n, title, q, value, sub, target, rag, detail){
+  const [lbl, cls] = RAG[rag];
+  return `<div class="metric ${cls}"><div class="mhead"><span class="mnum">${n}</span><b>${title}</b><span class="rag">${lbl}</span></div>
+    <div class="mq">${q}</div><div class="mv">${value}<span class="msub">${sub||''}</span></div>
+    <div class="mt">Healthy: ${target}</div>${detail?`<div class="md">${detail}</div>`:''}</div>`;
+}
 function viewVP(){
-  const inReview = state.papers.filter(p => ['In Review','Changes Requested','Escalated to VP'].includes(p.status));
-  const done = state.papers.filter(p => p.approvedAt && p.slaStart);
-  const HISTORY = [2.4, 3.6, 1.1, 4.3, 2.9]; // synthetic: papers cleared earlier this quarter (days, routed → cleared)
-  const all = HISTORY.concat(done.map(p => (p.approvedAt-p.slaStart)/DAY));
-  const avg = all.reduce((s,x)=>s+x,0)/all.length;
-  const breached = state.papers.filter(isBreached), escs = state.papers.filter(p=>p.status==='Escalated to VP');
+  const m = metrics(), escs = state.papers.filter(p=>p.status==='Escalated to VP'), breached = m.lateOpen;
+  const inReview = state.papers.filter(p => ['In Review','Changes Requested','Escalated to VP'].includes(p.status)).length;
+  const loadMax = Math.max(...Object.values(m.load).map(x=>x.h));
+  const month = new Date().toLocaleDateString('en-GB',{month:'long', year:'numeric'});
   const counts = {}; PARTNERS.forEach(x => counts[x.stage] = (counts[x.stage]||0)+1);
-  return `<div class="kpis">
-    <div class="kpi"><div class="v">${inReview.length}</div><div class="l">Papers in review</div></div>
-    <div class="kpi"><div class="v">${avg.toFixed(1)} d</div><div class="l">Avg turnaround, routed → cleared (${all.length} papers this quarter)</div></div>
-    <div class="kpi ${breached.length?'alert':''}"><div class="v">${breached.length}</div><div class="l">Breached SLAs</div></div>
-    <div class="kpi ${escs.length?'vio':''}"><div class="v">${escs.length}</div><div class="l">Escalations awaiting your decision</div></div>
+  return `<div class="vphead"><div><h2 style="margin:0;font-size:1.25rem">Monthly update · ${month}</h2>
+      <div class="muted small">Six numbers, one page. Targets are reset after two to three months of real data.</div></div>
+    <div class="small">${inReview} papers in review · <span style="color:var(--red);font-weight:600">${breached.length} SLA breach${breached.length===1?'':'es'}</span> · <span style="color:var(--violet);font-weight:600">${escs.length} escalation${escs.length===1?'':'s'} awaiting you</span></div></div>
+  <div class="metrics">
+    ${metricCard(1,'On-time review','Is review blocking scientists?', m.onTime.toFixed(0)+'%', ` within SLA · median ${m.med.toFixed(1)} d`, 'at least 90% within the agreed time',
+      m.onTime>=90?'g':m.onTime>=75?'a':'r', `${m.onTimeN} of ${m.totalN} this month${breached.length?' · late now: '+breached.map(p=>p.id).join(', '):''}`)}
+    ${metricCard(2,'Lead time','Early warning of deadline crunches', m.lead.toFixed(0)+'%', ' registered 10+ working days ahead', 'at least 70%',
+      m.lead>=70?'g':m.lead>=55?'a':'r', m.shortLead.length ? 'Short notice: '+m.shortLead.map(p=>p.id).join(', ') : 'No short-notice requests open')}
+    ${metricCard(3,'Uncleared releases','Is the process actually used?', m.uncleared, ' found', 'zero, found by the monthly scan',
+      m.uncleared===0?'g':'r', `Last scan ${SCAN.date}: ${SCAN.checked}`)}
+    ${metricCard(4,'Reviewer load','Protects engineering time', loadMax.toFixed(1)+' h', '/week (busiest reviewer)', 'about 2 h a week each, or less',
+      loadMax<=2?'g':loadMax<=2.5?'a':'r',
+      Object.keys(REV).map(r => `<div class="lrow"><span>${REV_SHORT[r]}</span><div class="ltrack"><div class="lfill ${m.load[r].h>2?'over':''}" style="width:${Math.min(100,m.load[r].h/3*100)}%"></div><div class="lcap"></div></div><span>${m.load[r].h.toFixed(1)} h</span></div>`).join('')
+      + '<div class="muted" style="font-size:0.75rem">Line = 2 h cap · est. ' + Object.keys(REV).map(r=>REV_SHORT[r]+' '+REVIEW_HOURS[r]+' h').join(', ') + ' per review</div>')}
+    ${metricCard(5,'Pipeline health','Focus and follow-through', m.active.length+' active', ` · ${m.dated}/${m.active.length} with a dated next step`, 'three active, each with a dated next step, none stalled over 30 days',
+      (m.active.length===3 && m.dated===m.active.length && !m.stalled.length)?'g':'a',
+      m.active.map(x => `<div>${x.name}: ${x.next} <span class="muted">(in ${x.nextIn} d)</span></div>`).join('') + (m.stalled.length?`<div style="color:var(--red)">Stalled: ${m.stalled.map(x=>x.name).join(', ')}</div>`:'<div class="muted">None stalled</div>'))}
+    ${metricCard(6,'Outcomes','Real value delivered', m.outcomes.length, ' this quarter', 'one paper, dataset, pilot or agreement within two quarters, then one or more each quarter',
+      m.outcomes.length>=1?'g':'a', m.outcomes.slice(-3).map(o => '<div>'+esc(o.what)+'</div>').join(''))}
   </div>
   <div class="grid2" style="grid-template-columns:1.4fr 1fr">
-    <div class="card"><h2>Escalations awaiting decision</h2>
+    <div class="card"><h2>Decisions needed from you</h2>
       <p class="muted small" style="margin-top:-0.4286rem">You decide <i>how</i> (redact, delay or extend), never <i>whether</i>. Each option sends it back to review.</p>
       ${escs.length ? escs.map(p => `<div class="paper">
         <div class="top"><div><div class="title">${esc(p.title)}</div><div class="muted small">${p.id} · ${esc(p.venue)} · deadline ${fmtDay(p.deadline)}</div></div>${pill(p.status)}</div>
@@ -612,8 +689,6 @@ function viewVP(){
     <div class="card"><h2>Partnerships by stage</h2>
       <div class="stack">${Object.keys(STAGES).filter(k=>counts[k]).map(k=>`<div class="st-${k}" style="flex:${counts[k]}">${counts[k]}</div>`).join('')}</div>
       ${Object.keys(STAGES).map(k => `<div class="small" style="padding:3px 0"><span class="dot st-${k}"></span><b>${STAGES[k]}</b>: ${PARTNERS.filter(x=>x.stage===k).map(x=>x.name).join(', ')}</div>`).join('')}
-      <h3>Pipeline by status</h3>
-      ${STATUSES.map(s => { const n = state.papers.filter(p=>p.status===s).length; return `<div class="small" style="display:flex;justify-content:space-between;padding:2px 0"><span>${s}</span><b>${n}</b></div>`; }).join('')}
       <div class="actions"><button class="btn sm" onclick="setTab('partners')">Open partnership scoring →</button></div>
     </div>
   </div>`;
